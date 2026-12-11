@@ -3,7 +3,7 @@
 // Only what CommonLibSF has for the running game version is used: the references of the player's cell, their base
 // object's form type, the lock data in the reference's extra data (ExtraLock / REFR_LOCK) and the Papyrus VM.
 // REFR_LOCK::GetLockLevel and TESObjectREFR::GetLock / AddLockChange have no address in CommonLibSF yet, so the lock
-// is read from its extra data and opened through the game's own script function ObjectReference.Lock(false), which
+// is read from its extra data and opened through the game's own script function ObjectReference.Lock(false, false, true), which
 // also records the change in the save. The lock flag is cleared at once as well, so the object opens right away.
 
 #include "game.h"
@@ -217,9 +217,11 @@ namespace GameSide
 					const RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
 					script = vm->DispatchMethodCall(object, "Lock",
 						[](RE::BSScrapArray<RE::BSScript::Variable>& a_args) {
-							a_args.resize(2);
+							// Lock(bool abLock, bool abAsOwner, bool abTraverseLinkedLockables), Creation Kit wiki
+							a_args.resize(3);
 							a_args[0] = false;  // abLock
 							a_args[1] = false;  // abAsOwner
+							a_args[2] = true;   // linked locks (double doors) too
 							return true;
 						},
 						none, 0);

@@ -34,22 +34,26 @@ namespace Hack
 		float       distM = 0;   // metres from the player
 	};
 
-	// The lock's stored level as a LockLevel. The game keeps either the level itself (0 .. 8) or, as Fallout 4 did, a
-	// number 0 .. 100 (0 novice, 25 advanced, 50 expert, 75 / 100 master) and 251 .. 255 for the special locks.
+	// The lock's stored level (as Papyrus GetLockLevel / SetLockLevel count it, Starfield Creation Kit wiki) as a
+	// LockLevel: up to 25 novice, 50 advanced, 75 expert, 100 master; 101 / 251 barred, 252 chained, 253 terminal,
+	// 254 inaccessible, 255 requires key.
 	inline int LevelFromRaw(int a_raw)
 	{
 		const int v = a_raw & 0xFF;
-		if (v <= kChained) return v;  // already a level
 		switch (v) {
 		case 255: return kRequiresKey;
 		case 254: return kInaccessible;
 		case 253: return kTerminalControlled;
-		case 252: return kBarred;
-		case 251: return kChained;
+		case 252: return kChained;
+		case 251:
+		case 101: return kBarred;
 		default: break;
 		}
-		if (v <= 100) return std::min(int(kMaster), v / 25);
-		return kAdvanced;
+		if (v <= 25) return kNovice;
+		if (v <= 50) return kAdvanced;
+		if (v <= 75) return kExpert;
+		if (v <= 100) return kMaster;
+		return kInaccessible;  // unknown: leave it shut
 	}
 
 	// the app opens only what a digipick could open: novice .. master

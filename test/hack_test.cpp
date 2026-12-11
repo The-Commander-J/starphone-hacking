@@ -171,10 +171,12 @@ namespace
 		t.Elapse(5);
 		CHECK(t.Over() && !t.Won());
 		CHECK(t.Goals()[0].state == CodeGrid::GoalState::kFailed);
-		// lock levels as stored by the game
-		CHECK(LevelFromRaw(0) == kNovice && LevelFromRaw(2) == kExpert && LevelFromRaw(4) == kRequiresKey);
-		CHECK(LevelFromRaw(25) == kAdvanced && LevelFromRaw(50) == kExpert && LevelFromRaw(75) == kMaster && LevelFromRaw(100) == kMaster);
+		// lock levels as stored by the game (Creation Kit wiki: GetLockLevel / SetLockLevel)
+		CHECK(LevelFromRaw(0) == kNovice && LevelFromRaw(1) == kNovice && LevelFromRaw(25) == kNovice);
+		CHECK(LevelFromRaw(26) == kAdvanced && LevelFromRaw(50) == kAdvanced && LevelFromRaw(51) == kExpert && LevelFromRaw(75) == kExpert);
+		CHECK(LevelFromRaw(76) == kMaster && LevelFromRaw(100) == kMaster && LevelFromRaw(101) == kBarred);
 		CHECK(LevelFromRaw(255) == kRequiresKey && LevelFromRaw(-1) == kRequiresKey && LevelFromRaw(253) == kTerminalControlled);
+		CHECK(LevelFromRaw(254) == kInaccessible && LevelFromRaw(252) == kChained);
 		// no time limit
 		CodeGrid n;
 		n.Generate(CodeGridFor(3, false), 9);

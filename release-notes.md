@@ -1,5 +1,8 @@
 StarPhone Hacking („Override“): Hacking-Minispiel für Schlösser, als App für StarPhone Pro Max.
 
+Neu in 0.1.3:
+- Schlossstufen und Skriptaufruf nach dem Starfield Creation Kit Wiki: Stufen 1–25 / 26–50 / 51–75 / 76–100, Sonderschlösser 101 und 251–255; `Lock` mit allen drei Parametern (auch verbundene Schlösser wie Doppeltüren)
+
 Neu in 0.1.2:
 - Absturz beim Öffnen abgefangen: Zielsuche und Aufschließen laufen geschützt; ein Fehler in den Spieldaten landet im Log (mit dem Schritt, an dem es hakt), statt das Spiel zu beenden
 - Mehr Log-Zeilen bei der Zielsuche
