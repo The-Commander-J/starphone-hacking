@@ -108,7 +108,7 @@ namespace GameSide
 			return c->self->FindTargetUnguarded(*c->target) ? 1 : 0;
 		}, &ctx);
 		if (r == -1000) {
-			REX::ERROR("target: the search crashed at \"{}\" (the game's data is not where CommonLibSF expects it)", g_step);
+			REX::ERROR("target: the search crashed at \"{}\" (the game's data is not where CommonLibSF expects it)", static_cast<const char*>(g_step));
 			a_target = {};
 			return false;
 		}
@@ -183,7 +183,7 @@ namespace GameSide
 			return c->self->UnlockUnguarded(c->id, *c->why) ? 1 : 0;
 		}, &ctx);
 		if (r == -1000) {
-			REX::ERROR("unlock: crashed at \"{}\"", g_step);
+			REX::ERROR("unlock: crashed at \"{}\"", static_cast<const char*>(g_step));
 			a_why = "Fehler beim Aufschließen (siehe Log).";
 			return false;
 		}
