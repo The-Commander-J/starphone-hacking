@@ -1,5 +1,8 @@
 StarPhone Hacking („Override“): Hacking-Minispiel für Schlösser, als App für StarPhone Pro Max.
 
+Neu in 0.1.4:
+- Zielsuche: Die Liste der Objekte einer Zelle liegt in der aktuellen Spielversion an anderer Stelle als in CommonLibSF; die App sucht sie jetzt selbst (und merkt sich die Stelle). Jedes Objekt wird einzeln geschützt gelesen
+
 Neu in 0.1.3:
 - Schlossstufen und Skriptaufruf nach dem Starfield Creation Kit Wiki: Stufen 1–25 / 26–50 / 51–75 / 76–100, Sonderschlösser 101 und 251–255; `Lock` mit allen drei Parametern (auch verbundene Schlösser wie Doppeltüren)
 

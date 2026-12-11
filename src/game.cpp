@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <string>
 
 namespace GameSide
@@ -58,36 +59,116 @@ namespace GameSide
 			float              score = 1e9f, dist = 0;
 		};
 
+		// ---- the references of a cell ----
+		// CommonLibSF's TESObjectCELL::references is not at the right place in the current game version, so the app
+		// looks for the array itself: { uint32 size, uint32 capacity, TESObjectREFR** data } whose entries point back
+		// to the cell (TESObjectREFR::parentCell). Every read is guarded.
+
+		bool SafeRead(const void* a_from, void* a_to, std::size_t a_n)
+		{
+			__try {
+				std::memcpy(a_to, a_from, a_n);
+				return true;
+			} __except (1) {
+				return false;
+			}
+		}
+
+		constexpr std::ptrdiff_t kParentCell = 0xB0;  // TESObjectREFR::parentCell (CommonLibSF; matches the player)
+
+		struct RefArray
+		{
+			RE::TESObjectREFR* const* data = nullptr;
+			uint32_t                  size = 0;
+		};
+
+		std::ptrdiff_t g_refsOffset = -1;
+
+		bool ReadArray(const RE::TESObjectCELL* a_cell, std::ptrdiff_t a_off, RefArray& a_out)
+		{
+			struct Raw
+			{
+				uint32_t size, capacity;
+				void*    data;
+			} raw{};
+			if (!SafeRead(reinterpret_cast<const char*>(a_cell) + a_off, &raw, sizeof(raw))) return false;
+			if (raw.size == 0 || raw.size > raw.capacity || raw.capacity > 500000 || !raw.data) return false;
+			if ((reinterpret_cast<uintptr_t>(raw.data) & 7) != 0) return false;
+			// the entries must point back to the cell
+			int checked = 0, back = 0;
+			for (uint32_t i = 0; i < raw.size && checked < 24; ++i) {
+				void* ref = nullptr;
+				if (!SafeRead(static_cast<char*>(raw.data) + i * sizeof(void*), &ref, sizeof(ref))) return false;
+				if (!ref) continue;
+				++checked;
+				void* parent = nullptr;
+				if (SafeRead(static_cast<char*>(ref) + kParentCell, &parent, sizeof(parent)) && parent == a_cell) ++back;
+			}
+			if (back < std::min(2, checked) || back * 2 < checked || checked == 0) return false;
+			a_out.data = static_cast<RE::TESObjectREFR* const*>(raw.data);
+			a_out.size = raw.size;
+			return true;
+		}
+
+		bool CellReferences(const RE::TESObjectCELL* a_cell, RefArray& a_out)
+		{
+			if (g_refsOffset >= 0 && ReadArray(a_cell, g_refsOffset, a_out)) return true;
+			for (std::ptrdiff_t off = 0x40; off <= 0x400; off += 8) {
+				if (ReadArray(a_cell, off, a_out)) {
+					if (off != g_refsOffset) REX::INFO("target: the cell's references are at offset 0x{:X} ({} of them)", off, a_out.size);
+					g_refsOffset = off;
+					return true;
+				}
+			}
+			return false;
+		}
+
+		// ---- one reference ----
+
+		struct Eval
+		{
+			RE::TESObjectREFR* ref;
+			RE::NiPoint3       eye, dir;
+			float              unit;
+			Candidate*         best;
+			int*               seen;
+		};
+
+		int EvalRef(void* a_ctx)
+		{
+			auto& e = *static_cast<Eval*>(a_ctx);
+			RE::TESObjectREFR* ref = e.ref;
+			if (ref->IsDisabled() || ref->IsDeleted() || ref->IsPlayerRef()) return 0;
+			const auto* lock = LockOf(ref);
+			if (!lock || !lock->IsLocked()) return 0;
+			++*e.seen;
+			const auto  kind = KindOf(ref);
+			const auto  pos = ref->GetPosition();
+			const float range = 4.5f * e.unit;  // metres the app looks ahead
+			const float aside = 1.2f * e.unit;  // how far beside the line of sight a target may be
+			// aim at the middle of the object, not at its foot
+			const float lift = (kind == Hack::Kind::kDoor ? 1.0f : (kind == Hack::Kind::kContainer ? 0.4f : 0.9f)) * e.unit;
+			const float vx = pos.x - e.eye.x, vy = pos.y - e.eye.y, vz = pos.z + lift - e.eye.z;
+			const float dist = std::sqrt(vx * vx + vy * vy + vz * vz);
+			if (dist > range) return 0;
+			const float along = vx * e.dir.x + vy * e.dir.y + vz * e.dir.z;
+			if (along <= 0) return 0;  // behind the player
+			const float off = std::sqrt(std::max(0.0f, dist * dist - along * along));
+			if (off > aside + 0.25f * along) return 0;
+			const float score = off + 0.15f * along;
+			if (score < e.best->score) *e.best = { ref, score, dist / e.unit };
+			return 1;
+		}
+
 		// the best locked reference in front of the player, for one guess of the unit size
-		Candidate Search(RE::TESObjectCELL* a_cell, const RE::NiPoint3& a_eye, const RE::NiPoint3& a_dir, float a_unit, int& a_seen)
+		Candidate Search(const RefArray& a_refs, const RE::NiPoint3& a_eye, const RE::NiPoint3& a_dir, float a_unit, int& a_seen, int& a_faults)
 		{
 			Candidate best;
-			const float range = 4.5f * a_unit;      // metres the app looks ahead
-			const float aside = 1.2f * a_unit;      // how far beside the line of sight a target may be
-			// no cell lock: this runs on the game thread, and a lock held when the guard catches a fault would stay held
-			for (const auto& a_ptr : a_cell->references) {
-				g_step = "reference";
-				RE::TESObjectREFR* ref = a_ptr.get();
-				if (!ref || ref->IsDisabled() || ref->IsDeleted() || ref->IsPlayerRef()) continue;
-				g_step = "extra data";
-				const auto* lock = LockOf(ref);
-				if (!lock || !lock->IsLocked()) continue;
-				++a_seen;
-				g_step = "base object";
-				const auto  kind = KindOf(ref);
-				const auto  pos = ref->GetPosition();
-				// aim at the middle of the object, not at its foot
-				const float lift = (kind == Hack::Kind::kDoor ? 1.0f : (kind == Hack::Kind::kContainer ? 0.4f : 0.9f)) * a_unit;
-				const float vx = pos.x - a_eye.x, vy = pos.y - a_eye.y, vz = pos.z + lift - a_eye.z;
-				const float dist = std::sqrt(vx * vx + vy * vy + vz * vz);
-				if (dist > range) continue;
-				const float along = vx * a_dir.x + vy * a_dir.y + vz * a_dir.z;
-				if (along <= 0) continue;  // behind the player
-				const float off = std::sqrt(std::max(0.0f, dist * dist - along * along));
-				if (off > aside + 0.25f * along) continue;
-				const float score = off + 0.15f * along;
-				if (score < best.score) best = { ref, score, dist / a_unit };
-				continue;
+			for (uint32_t i = 0; i < a_refs.size; ++i) {
+				RE::TESObjectREFR* ref = nullptr;
+				if (!SafeRead(a_refs.data + i, &ref, sizeof(ref)) || !ref) continue;
+				Eval e{ ref, a_eye, a_dir, a_unit, &best, &a_seen };
+				if (Guarded(EvalRef, &e) == -1000) ++a_faults;
 			}
 			return best;
 		}
@@ -124,7 +205,11 @@ namespace GameSide
 		REX::INFO("target: player {}, cell {}", static_cast<const void*>(player), static_cast<const void*>(cell));
 		if (!cell) return false;
 		g_step = "cell references";
-		REX::INFO("target: {} references in the cell", cell->references.size());
+		RefArray refs;
+		if (!CellReferences(cell, refs)) {
+			REX::WARN("target: the cell's references were not found");
+			return false;
+		}
 		g_step = "position";
 		const auto  pos = player->GetPosition();
 		const float pitch = player->GetAngleX(), yaw = player->GetAngleZ();
@@ -132,13 +217,13 @@ namespace GameSide
 
 		// the game's unit: tried in metres first, then in the old Bethesda units; the one that finds something stays
 		Candidate best;
-		int       seen = 0;
+		int       seen = 0, faults = 0;
 		for (const float unit : { m_unitsPerMetre > 0 ? m_unitsPerMetre : 1.0f, m_unitsPerMetre > 0 ? 0.0f : 70.0f }) {
 			if (unit <= 0) continue;
 			const RE::NiPoint3 eye{ pos.x, pos.y, pos.z + 1.6f * unit };
-			seen = 0;
+			seen = 0, faults = 0;
 			g_step = "references";
-			best = Search(cell, eye, dir, unit, seen);
+			best = Search(refs, eye, dir, unit, seen, faults);
 			if (best.ref) {
 				if (m_unitsPerMetre <= 0) {
 					m_unitsPerMetre = unit;
@@ -147,7 +232,7 @@ namespace GameSide
 				break;
 			}
 		}
-		REX::INFO("target: {} locked references in the cell, pos ({:.1f}, {:.1f}, {:.1f}), yaw {:.2f}, pitch {:.2f}", seen, pos.x, pos.y, pos.z, yaw, pitch);
+		REX::INFO("target: {} references, {} locked, {} unreadable, pos ({:.1f}, {:.1f}, {:.1f}), yaw {:.2f}, pitch {:.2f}", refs.size, seen, faults, pos.x, pos.y, pos.z, yaw, pitch);
 		if (!best.ref) return false;
 
 		g_step = "target details";
