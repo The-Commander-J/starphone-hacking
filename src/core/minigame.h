@@ -1,5 +1,5 @@
 // A mini game for one kind of object. The app asks MakeMiniGame() which game a door, a container or a terminal gets;
-// today every kind gets the code grid, and a new game only needs a class of its own and a line there.
+// a new game only needs a class of its own and a line there.
 #pragma once
 
 #include "core/style.h"
@@ -35,6 +35,8 @@ namespace Hack
 		virtual ~MiniGame() = default;
 		virtual std::string Id() const = 0;
 		virtual std::string Name(bool a_de) const = 0;
+		// the language of texts made in the game itself (before Start)
+		virtual void SetLanguage(bool) {}
 		// a new round for a lock level (0 novice .. 3 master)
 		virtual void Start(int a_level, bool a_timeLimit, uint64_t a_seed) = 0;
 		// a key while the game is on screen (Back is the app's); a_nowMs: the app's clock, for effects
@@ -48,6 +50,11 @@ namespace Hack
 		virtual std::vector<GoalInfo> Goals(bool a_de) const = 0;
 		virtual std::vector<std::string> Buffer() const = 0;
 		virtual int  BufferMax() const = 0;
+		virtual std::string BufferLabel(bool a_de) const { return a_de ? "PUFFER" : "BUFFER"; }
+		// one line for the result screen (upper case); empty: the app's own
+		virtual std::string Summary(bool) const { return ""; }
+		// what the last key did, for sounds: "wrong", "bonus" or ""
+		virtual std::string Feedback() const { return ""; }
 		// the play area below the header, as a copy of the state (drawn on the worker)
 		virtual Painter Paint(bool a_de, int a_nowMs) const = 0;
 		virtual Prompts Keys(bool a_de, const std::string& a_backKey) const = 0;
@@ -55,5 +62,15 @@ namespace Hack
 		virtual std::vector<int> WinningKeys() const = 0;
 	};
 
+	// the game for a kind of object: terminals get the memory dump, everything else the code grid
 	std::unique_ptr<MiniGame> MakeMiniGame(Kind a_kind);
+	// by id ("codegrid", "memdump"); nullptr if unknown
+	std::unique_ptr<MiniGame> MakeMiniGameById(const std::string& a_id);
+	// every game, for the test menu: id and the kind it stands for
+	struct GameEntry
+	{
+		const char* id;
+		Kind        kind;
+	};
+	inline constexpr GameEntry kGames[] = { { "codegrid", Kind::kContainer }, { "memdump", Kind::kTerminal } };
 }

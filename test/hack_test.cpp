@@ -6,6 +6,7 @@
 
 #include "core/app.h"
 #include "core/codegrid.h"
+#include "core/memdump.h"
 #include "core/util.h"
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -226,7 +227,7 @@ namespace
 		CHECK(app.CurrentView() == App::View::kNoTarget);
 
 		// a locked terminal at advanced level, three digipicks
-		game.target = { true, 0x0004F2A1, "Labor-Terminal", Kind::kTerminal, kAdvanced, 2.4f };
+		game.target = { true, 0x0004F2A1, "Laborschrank", Kind::kContainer, kAdvanced, 2.4f };
 		Tick(app, host, 480);
 		CHECK(app.CurrentView() == App::View::kTarget);
 		CHECK(host.fetched == "inventory:MISC");
@@ -349,6 +350,164 @@ namespace
 		Tick(app, host, 1200);
 		CHECK(app.Mini()->TimeLeftMs() > left - 1000);
 	}
+
+	// moves the cursor onto a cell (row first, then along the row)
+	bool GoTo(MemDump& d, int a_line, int a_x)
+	{
+		for (int i = 0; i < MemDump::kRows && d.CursorLine() % MemDump::kRows != a_line % MemDump::kRows; ++i) d.MoveV(1);
+		for (int i = 0; i < 64; ++i) {
+			const auto s = d.Selection();
+			if (s.line == a_line && a_x >= s.x0 && a_x <= s.x1) return true;
+			d.MoveH(1);
+		}
+		return false;
+	}
+
+	void TestDump()
+	{
+		std::printf("memdump\n");
+		for (bool de : { true, false })
+			for (int lvl = 0; lvl < 4; ++lvl) {
+				const auto cfg = MemDumpFor(lvl, true);
+				CHECK(int(DumpWords(cfg.wordLen, de).size()) >= cfg.words + 4);
+			}
+		for (int lvl = 0; lvl < 4; ++lvl)
+			for (uint64_t seed = 1; seed <= 300; ++seed) {
+				const auto cfg = MemDumpFor(lvl, true);
+				MemDump    d;
+				d.Generate(cfg, seed * 7919 + uint64_t(lvl), seed % 2 == 0);
+				CHECK(int(d.Words().size()) == cfg.words);
+				std::vector<int> lines;
+				for (std::size_t i = 0; i < d.Words().size(); ++i) {
+					const auto& w = d.Words()[i];
+					CHECK(int(w.text.size()) == cfg.wordLen);
+					CHECK(std::find(lines.begin(), lines.end(), w.line) == lines.end());
+					lines.push_back(w.line);
+					for (std::size_t k = 0; k < w.text.size(); ++k) CHECK(d.At(w.line, w.x + int(k)) == w.text[k]);
+					CHECK(d.WordAt(w.line, w.x) == int(i));
+				}
+				int pairs = 0;
+				for (int l = 0; l < MemDump::kLines; ++l)
+					for (int x = 0; x < MemDump::kWidth; ++x)
+						if (d.BracketEnd(l, x) > 0) ++pairs;
+				CHECK(pairs >= cfg.brackets);
+				// the keys win
+				auto g = MakeMiniGameById("memdump");
+				g->Start(lvl, true, seed * 7919 + uint64_t(lvl));
+				for (int k : g->WinningKeys()) g->Key(k, 0);
+				CHECK(g->Over() && g->Won());
+				CHECK(g->Goals(true)[0].state == GoalInfo::kDone && g->Goals(true)[1].state == GoalInfo::kDone);
+			}
+		// a wrong word: one attempt less, the hint, no second try on it
+		MemDump d;
+		d.Generate(MemDumpFor(1, true), 77, true);
+		const int other = d.PasswordIndex() == 0 ? 1 : 0;
+		const auto& ow = d.Words()[std::size_t(other)];
+		CHECK(GoTo(d, ow.line, ow.x));
+		CHECK(d.Enter() == MemDump::Result::kWrong);
+		CHECK(d.AttemptsLeft() == 3 && d.Wrong() == 1);
+		CHECK(d.Words()[std::size_t(other)].likeness == MemDump::Likeness(ow.text, d.Password()));
+		CHECK(d.Guesses().size() == 1);
+		CHECK(d.Enter() == MemDump::Result::kRepeat);
+		CHECK(d.AttemptsLeft() == 3);
+		// a bracket pair: a decoy goes or the attempts come back; used once
+		int bl = -1, bx = -1;
+		for (int l = 0; l < MemDump::kLines && bl < 0; ++l)
+			for (int x = 0; x < MemDump::kWidth; ++x)
+				if (d.BracketEnd(l, x) > 0) {
+					bl = l, bx = x;
+					break;
+				}
+		CHECK(bl >= 0 && GoTo(d, bl, bx));
+		CHECK(d.Selection().bracket);
+		const auto r = d.Enter();
+		CHECK(r == MemDump::Result::kDudRemoved || r == MemDump::Result::kRefilled);
+		if (r == MemDump::Result::kDudRemoved) {
+			CHECK(d.LastRemoved() >= 0 && d.LastRemoved() != d.PasswordIndex());
+			CHECK(d.Words()[std::size_t(d.LastRemoved())].dud);
+		} else CHECK(d.AttemptsLeft() == 4);
+		CHECK(!d.Selection().bracket);
+		// four wrong words: locked out
+		MemDump e;
+		e.Generate(MemDumpFor(3, true), 5, false);
+		int tries = 0;
+		for (std::size_t i = 0; i < e.Words().size() && tries < 4; ++i) {
+			if (int(i) == e.PasswordIndex()) continue;
+			CHECK(GoTo(e, e.Words()[i].line, e.Words()[i].x));
+			e.Enter();
+			++tries;
+		}
+		CHECK(e.Over() && !e.Won());
+		CHECK(e.Log().back().kind == MemDump::LogKind::kBad);
+		// the time runs out
+		MemDump t;
+		t.Generate(MemDumpFor(0, true), 3, true);
+		t.Elapse(t.TimeMs() - 1);
+		CHECK(!t.Over());
+		t.Elapse(2);
+		CHECK(t.Over() && !t.Won());
+		// the kinds get their games
+		CHECK(MakeMiniGame(Kind::kTerminal)->Id() == "memdump");
+		CHECK(MakeMiniGame(Kind::kDoor)->Id() == "codegrid" && MakeMiniGame(Kind::kContainer)->Id() == "codegrid");
+	}
+
+	void TestMenu()
+	{
+		std::printf("test menu\n");
+		FakeHost host;
+		FakeGame game;
+		App      app(host, game);
+		app.Start();
+		app.OnEvent(Event{ kOpen, "", 0, 0, "" });
+		CHECK(app.CurrentView() == App::View::kNoTarget);
+		Key(app, kUp);
+		CHECK(app.CurrentView() == App::View::kTest);
+		Tick(app, host, 300);
+		Save(host.screen, "20_test_menu");
+		Key(app, kDown);
+		Key(app, kRight);
+		Key(app, kRight);
+		Tick(app, host, 160);
+		Save(host.screen, "21_test_menu_dump");
+		Key(app, kEnter);
+		CHECK(app.CurrentView() == App::View::kPlay && app.TestRound());
+		CHECK(app.Mini() && app.Mini()->Id() == "memdump");
+		Tick(app, host, 1200);
+		Save(host.screen, "22_dump_play");
+		// walk and enter until a word was taken (wrong, most likely)
+		for (int i = 0; i < 120 && app.Mini()->Buffer().empty(); ++i) {
+			Key(app, i % 9 == 8 ? kDown : kRight);
+			Key(app, kEnter);
+		}
+		CHECK(!app.Mini()->Buffer().empty());
+		Tick(app, host, 160);
+		Save(host.screen, "23_dump_entered");
+		Tick(app, host, 1200);
+		Save(host.screen, "24_dump_after");
+		if (app.CurrentView() == App::View::kPlay)
+			for (int k : app.Mini()->WinningKeys()) Key(app, k);
+		CHECK(app.CurrentView() == App::View::kResult);
+		CHECK(app.Unlocked() && game.unlockedId == 0);
+		CHECK(host.lastAction.empty());
+		Tick(app, host, 300);
+		Save(host.screen, "25_dump_result");
+		Key(app, kEnter);
+		CHECK(app.CurrentView() == App::View::kTest);
+		Key(app, kBack);
+		CHECK(app.CurrentView() == App::View::kNoTarget && !app.TestRound());
+		// a terminal in sight gets the memory dump
+		game.target = { true, 0x00051A2B, "Sicherheitsterminal", Kind::kTerminal, kNovice, 1.8f };
+		Tick(app, host, 480);
+		CHECK(app.CurrentView() == App::View::kTarget);
+		Tick(app, host, 1000);
+		Save(host.screen, "26_terminal_target");
+		Key(app, kEnter);
+		CHECK(app.Mini() && app.Mini()->Id() == "memdump" && !app.TestRound());
+		for (int k : app.Mini()->WinningKeys()) Key(app, k);
+		Tick(app, host, 1200);
+		for (int k : app.Mini()->WinningKeys()) Key(app, k);
+		CHECK(app.CurrentView() == App::View::kResult && game.unlockedId == 0x00051A2B);
+	}
 }
 
 int main(int argc, char** argv)
@@ -362,6 +521,8 @@ int main(int argc, char** argv)
 	if (argc > 2) SetFontSearch({ argv[2] });
 	TestGrid();
 	TestApp();
+	TestDump();
+	TestMenu();
 	std::printf("%d of %d checks failed\n", g_failed, g_checks);
 	return g_failed ? 1 : 0;
 }

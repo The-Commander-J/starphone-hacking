@@ -73,6 +73,23 @@ namespace Hack
 		Effects                  fx;
 	};
 
+	// the test menu: a list of games and the lock level
+	struct MenuScene
+	{
+		HeadInfo                                         head;
+		std::string                                      panelTitle, panelRight;
+		std::vector<std::pair<std::string, std::string>> items;  // name, small line
+		int                                              selected = 0;
+		std::string                                      levelLabel;
+		std::vector<std::string>                         levels;
+		std::vector<Rgb>                                 levelCols;
+		int                                              level = 0;
+		std::string                                      note;
+		Prompts                                          prompts;
+		Effects                                          fx;
+	};
+
+	Image DrawMenu(const MenuScene& a_s, int a_w, int a_h);
 	Image DrawTarget(const TargetScene& a_s, int a_w, int a_h);
 	Image DrawMessage(const MessageScene& a_s, int a_w, int a_h);
 	Image DrawPlay(const PlayScene& a_s, int a_w, int a_h);

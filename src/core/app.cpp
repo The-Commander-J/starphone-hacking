@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <iterator>
 #include <nlohmann/json.hpp>
 
 namespace Hack
@@ -98,6 +99,10 @@ namespace Hack
 		}
 		std::snprintf(buf, sizeof(buf), "%s 0x%06X", German() ? "KNOTEN" : "NODE", unsigned(m_target.formId & 0xFFFFFF));
 		switch (m_view) {
+		case View::kTest:
+			h.micro1 = T("TESTMODUS · KEIN ZIEL", "TEST MODE · NO TARGET");
+			h.micro2 = T("PROTOKOLL 7-A · SIMULATION", "PROTOCOL 7-A · SIMULATION");
+			break;
 		case View::kPlay:
 			h.micro1 = T("VERBINDUNG AKTIV · ", "LINK ACTIVE · ") + std::string(buf);
 			h.micro2 = T("PROTOKOLL 7-A · SPUREN WERDEN VERWISCHT", "PROTOCOL 7-A · COVERING TRACKS");
@@ -222,6 +227,7 @@ namespace Hack
 	void App::Scan()
 	{
 		m_mini.reset();
+		m_test = false;
 		m_target = {};
 		const bool found = m_gameIf.FindTarget(m_target) && m_target.found;
 		if (!found) m_target = {};
@@ -262,9 +268,36 @@ namespace Hack
 		m_host.Log("target: " + KindName(t.kind) + " \"" + t.name + "\" level " + std::to_string(t.level));
 	}
 
-	void App::StartGame()
+	void App::ShowTest()
 	{
-		m_mini = MakeMiniGame(m_target.kind);
+		if (m_mini && !m_mini->Over()) m_mini->Stop();
+		m_mini.reset();
+		m_test = false;
+		m_target = {};
+		m_view = View::kTest;
+		m_screenStart = m_host.Millis();
+		Show();
+	}
+
+	void App::StartTest()
+	{
+		const auto& g = kGames[std::size_t(std::clamp(m_testGame, 0, int(std::size(kGames)) - 1))];
+		m_test = true;
+		m_target = {};
+		m_target.found = true;
+		m_target.formId = 0x00FE57;
+		m_target.kind = g.kind;
+		m_target.level = m_testLevel;
+		m_target.name = T("Testziel", "Test target");
+		m_host.Log(std::string("test round: ") + g.id + " level " + std::to_string(m_testLevel));
+		StartGame(g.id);
+	}
+
+	void App::StartGame(const std::string& a_id)
+	{
+		m_mini = a_id.empty() ? MakeMiniGame(m_target.kind) : MakeMiniGameById(a_id);
+		if (!m_mini) m_mini = MakeMiniGame(m_target.kind);
+		m_mini->SetLanguage(German());
 		const uint64_t seed = uint64_t(m_host.Millis()) * 0x9E3779B97F4A7C15ull ^ m_target.formId;
 		m_mini->Start(m_target.level, m_set.timeLimit, seed);
 		m_view = View::kPlay;
@@ -285,11 +318,17 @@ namespace Hack
 		m_won = m_mini->Won();
 		for (const auto& g : m_mini->Goals(German()))
 			if (g.id == "digipick" && g.state == GoalInfo::kDone) m_keptPick = true;
-		if (m_won) {
-			m_unlocked = m_gameIf.Unlock(m_target.formId, m_unlockWhy);
-			m_host.Log(m_unlocked ? "unlocked" : "unlock failed: " + m_unlockWhy);
+		if (m_test) {
+			// a test round opens nothing and costs nothing
+			m_unlocked = m_won;
+			m_host.Log(std::string("test round ") + (m_won ? "won" : "lost"));
+		} else {
+			if (m_won) {
+				m_unlocked = m_gameIf.Unlock(m_target.formId, m_unlockWhy);
+				m_host.Log(m_unlocked ? "unlocked" : "unlock failed: " + m_unlockWhy);
+			}
+			if (m_set.digipicks && !m_keptPick && m_picks != 0) TakeDigipick();
 		}
-		if (m_set.digipicks && !m_keptPick && m_picks != 0) TakeDigipick();
 		m_host.Sound(m_won && m_unlocked ? "ok" : "back");
 		m_host.Vibrate(m_won ? 0.3f : 0.6f, m_won ? 0.15f : 0.35f);
 		m_view = View::kResult;
@@ -302,7 +341,7 @@ namespace Hack
 		int want = 0;
 		if (m_shown && m_view != View::kSettings) {
 			if (m_view == View::kPlay) want = m_set.effects ? 80 : 250;
-			else if (m_view == View::kResult) want = m_set.effects ? 150 : 0;
+			else if (m_view == View::kResult || m_view == View::kTest) want = m_set.effects ? 150 : 0;
 			else want = m_set.effects ? 150 : 200;  // the running search
 		}
 		if (want == m_tickMs) return;
@@ -357,11 +396,23 @@ namespace Hack
 				return 1;
 			}
 			if (a_key == kDown) return ShowSettings(), 1;
+			if (a_key == kUp) return ShowTest(), 1;
 			return a_key == kBack ? 0 : 1;
 		case View::kNoTarget:
 		case View::kBlocked:
 			if (a_key == kDown) return ShowSettings(), 1;
+			if (a_key == kUp) return ShowTest(), 1;
 			return a_key == kBack ? 0 : 1;
+		case View::kTest: {
+			const int n = int(std::size(kGames));
+			if (a_key == kUp || a_key == kDown) m_testGame = (m_testGame + (a_key == kDown ? 1 : n - 1)) % n;
+			else if (a_key == kLeft || a_key == kRight) m_testLevel = std::clamp(m_testLevel + (a_key == kRight ? 1 : -1), 0, 3);
+			else if (a_key == kEnter) return StartTest(), 1;
+			else if (a_key == kBack) return Scan(), 1;
+			m_host.Sound("move");
+			Redraw();
+			return 1;
+		}
 		case View::kPlay:
 			if (!m_mini) return 0;
 			if (m_intro) return a_key == kBack ? 1 : 1;
@@ -372,13 +423,17 @@ namespace Hack
 				return 1;
 			}
 			if (m_mini->Key(a_key, Clock())) {
-				if (a_key == kEnter) m_host.Sound("move");
+				if (a_key == kEnter) {
+					const std::string fb = m_mini->Feedback();
+					m_host.Sound(fb == "wrong" ? "back" : (fb == "bonus" ? "ok" : "move"));
+					if (fb == "wrong") m_host.Vibrate(0.35f, 0.12f);
+				}
 				if (m_mini->Over()) Finish();
 				else Redraw();
 			}
 			return 1;
 		case View::kResult:
-			if (a_key == kEnter) return Scan(), 1;
+			if (a_key == kEnter) return m_test ? ShowTest() : Scan(), 1;
 			return a_key == kBack ? 0 : 1;
 		case View::kSettings:
 		default: return 0;
@@ -494,17 +549,23 @@ namespace Hack
 			const auto mini = MakeMiniGame(m_target.kind);
 			s.rows.push_back({ T("OBJEKT", "OBJECT"), KindName(m_target.kind) + T(" (verschlossen)", " (locked)") });
 			std::string lvl = LevelName(m_target.level);
-			if (!lvl.empty()) lvl = lvl.substr(0, 1) + Lower(lvl.substr(1));
+			if (!lvl.empty()) {
+				lvl = lvl.substr(0, 1) + Lower(lvl.substr(1));
+				for (const auto& [up, lo] : { std::pair{ "Ä", "ä" }, std::pair{ "Ö", "ö" }, std::pair{ "Ü", "ü" } })
+					for (std::size_t p = lvl.find(up); p != std::string::npos; p = lvl.find(up, p + 2)) lvl.replace(p, 2, lo);
+			}
 			s.rows.push_back({ T("SCHLOSS", "LOCK"), lvl });
 			s.rows.push_back({ T("MINISPIEL", "MINI GAME"), mini->Name(de) });
 			std::string cost = !m_set.digipicks ? T("Keine", "None") :
 			                   T("1 Digipick pro Versuch", "1 digipick per try") +
 			                       (m_picks >= 0 ? T(" · du hast ", " · you carry ") + std::to_string(m_picks) : std::string());
 			s.rows.push_back({ T("KOSTEN", "COST"), cost });
-			s.rows.push_back({ T("ZEIT", "TIME"), m_set.timeLimit ? std::to_string(CodeGridFor(m_target.level, true).timeMs / 1000) + " s" : T("ohne Limit", "no limit") });
+			mini->Start(m_target.level, true, 1);
+			s.rows.push_back({ T("ZEIT", "TIME"), m_set.timeLimit ? std::to_string(mini->TimeMs() / 1000) + " s" : T("ohne Limit", "no limit") });
 			if (m_set.digipicks && m_picks == 0) s.warn = T("Keine Digipicks im Inventar.", "No digipicks in your inventory.");
 			s.button = T("HACK STARTEN", "START HACK");
-			s.prompts = { { "Enter", T("Starten", "Start") }, { "↓", T("Einstellungen", "Settings") }, { BackKey(), T("Zurück", "Back") } };
+			s.prompts = { { "Enter", T("Starten", "Start") }, { "↑", T("Test", "Test") }, { "↓", T("Einstellungen", "Settings") },
+				{ BackKey(), T("Zurück", "Back") } };
 			s.lockAge = int(m_host.Millis() - m_lockAt);
 			if (s.lockAge < kLockOnMs) s.panelRight = T("ZIEL ERFASST", "TARGET ACQUIRED");
 			draw = [s, w, h]() { return DrawTarget(s, w, h); };
@@ -535,9 +596,34 @@ namespace Hack
 					T("Türen, die ein Terminal steuert, bleiben zu", "Doors that a terminal controls stay shut"),
 					T("So bleiben Quests unberührt", "So quests stay untouched") };
 			}
-			s.prompts = { { "↓", T("Einstellungen", "Settings") }, { BackKey(), T("Zurück", "Back") } };
+			s.prompts = { { "↑", T("Testmenü", "Test menu") }, { "↓", T("Einstellungen", "Settings") }, { BackKey(), T("Zurück", "Back") } };
 			s.lockAge = int(m_host.Millis() - m_lockAt);
 			draw = [s, w, h]() { return DrawMessage(s, w, h); };
+			break;
+		}
+		case View::kTest: {
+			MenuScene s;
+			s.head = head;
+			s.fx = fx;
+			s.panelTitle = T("TESTMODUS", "TEST MODE");
+			s.panelRight = T("OHNE ZIEL · OHNE KOSTEN", "NO TARGET · NO COST");
+			for (const auto& g : kGames) {
+				const auto mini = MakeMiniGameById(g.id);
+				std::string sub = std::string(g.id) == "memdump" ? T("TERMINALS · PASSWORT IM SPEICHER FINDEN", "TERMINALS · FIND THE PASSWORD IN MEMORY") :
+				                                                  T("TÜREN · CONTAINER · CODES IN DEN PUFFER", "DOORS · CONTAINERS · CODES INTO THE BUFFER");
+				s.items.push_back({ mini->Name(de), sub });
+			}
+			s.selected = m_testGame;
+			s.levelLabel = T("SCHLOSSSTUFE", "LOCK LEVEL");
+			for (int l = 0; l < 4; ++l) {
+				s.levels.push_back(LevelName(l));
+				s.levelCols.push_back(LevelColor(l));
+			}
+			s.level = m_testLevel;
+			s.note = T("Testrunden öffnen nichts und kosten keine Digipicks.", "Test rounds open nothing and cost no digipicks.");
+			s.prompts = { { "↑ ↓", T("Spiel", "Game") }, { "← →", T("Stufe", "Level") }, { "Enter", T("Starten", "Start") },
+				{ BackKey(), T("Zurück", "Back") } };
+			draw = [s, w, h]() { return DrawMenu(s, w, h); };
 			break;
 		}
 		case View::kPlay: {
@@ -573,20 +659,22 @@ namespace Hack
 			}
 			s.buffer = m_mini->Buffer();
 			s.bufferMax = m_mini->BufferMax();
-			s.bufferLabel = T("PUFFER", "BUFFER");
+			s.bufferLabel = m_mini->BufferLabel(de);
 			s.panelTitle = s.won ? T("ZUGRIFF GEWÄHRT", "ACCESS GRANTED") : T("ZUGRIFF VERWEIGERT", "ACCESS DENIED");
-			s.panelRight = std::to_string(done) + T(" VON ", " OF ") + std::to_string(s.goals.size()) + T(" SEQUENZEN", " SEQUENCES");
-			if (s.won) s.title = KindName(m_target.kind) + T(" entsperrt", " unlocked");
+			s.panelRight = std::to_string(done) + T(" VON ", " OF ") + std::to_string(s.goals.size()) + T(" ZIELEN", " GOALS");
+			if (m_test) s.title = m_won ? T("Testlauf geschafft", "Test passed") : T("Testlauf gescheitert", "Test failed");
+			else if (s.won) s.title = KindName(m_target.kind) + T(" entsperrt", " unlocked");
 			else if (m_won) s.title = T("Schloss nicht geöffnet", "Lock not opened");
 			else s.title = T("Hack fehlgeschlagen", "Hack failed");
 			if (m_won && !m_unlocked) s.sub = Shorten(m_unlockWhy, 60);
+			else if (!m_mini->Summary(de).empty()) s.sub = m_mini->Summary(de);
 			else {
 				const int left = m_mini->TimeMs() > 0 ? m_mini->TimeLeftMs() : 1;
 				s.sub = std::to_string(s.buffer.size()) + T(" von ", " of ") + std::to_string(s.bufferMax) + T(" Pufferplätzen", " buffer slots") +
 				        (left == 0 ? T(" · Zeit abgelaufen", " · time is up") : std::string());
 			}
 			s.sub = Upper(s.sub);
-			s.prompts = { { "Enter", T("Neu suchen", "Scan again") }, { BackKey(), T("Zurück", "Back") } };
+			s.prompts = { { "Enter", m_test ? T("Testmenü", "Test menu") : T("Weiter", "Continue") }, { BackKey(), T("Zurück", "Back") } };
 			draw = [s, w, h]() { return DrawResult(s, w, h); };
 			break;
 		}

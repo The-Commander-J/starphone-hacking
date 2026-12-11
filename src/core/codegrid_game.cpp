@@ -198,15 +198,24 @@ namespace Hack
 		int      m_pickAt = -100000;
 	};
 
+	std::unique_ptr<MiniGame> MakeMemDumpGame();  // memdump_game.cpp
+
 	std::unique_ptr<MiniGame> MakeMiniGame(Kind a_kind)
 	{
-		// one game per kind of object; later games replace a line here
+		// one game per kind of object
 		switch (a_kind) {
+		case Kind::kTerminal: return MakeMemDumpGame();
 		case Kind::kDoor:
 		case Kind::kContainer:
-		case Kind::kTerminal:
 		case Kind::kOther:
 		default: return std::make_unique<CodeGridGame>();
 		}
+	}
+
+	std::unique_ptr<MiniGame> MakeMiniGameById(const std::string& a_id)
+	{
+		if (a_id == "codegrid") return std::make_unique<CodeGridGame>();
+		if (a_id == "memdump") return MakeMemDumpGame();
+		return nullptr;
 	}
 }

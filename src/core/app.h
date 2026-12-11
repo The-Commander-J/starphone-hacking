@@ -19,7 +19,7 @@
 namespace Hack
 {
 	inline constexpr const char* kAppId = "commanderj.hacking";
-	inline constexpr const char* kVersion = "0.1.5";
+	inline constexpr const char* kVersion = "0.2.0";
 	inline constexpr int         kScanMs = 400;     // the running search, every ... ms
 	inline constexpr int         kLockOnMs = 800;   // the lock-on animation
 
@@ -80,12 +80,13 @@ namespace Hack
 		void OnGameLoad();
 
 		// for the tests
-		enum class View { kTarget, kNoTarget, kBlocked, kPlay, kResult, kSettings };
+		enum class View { kTarget, kNoTarget, kBlocked, kPlay, kResult, kSettings, kTest };
 		View              CurrentView() const { return m_view; }
 		const Target&     CurrentTarget() const { return m_target; }
 		MiniGame*         Mini() const { return m_mini.get(); }
 		const Settings&   Options() const { return m_set; }
 		bool              Unlocked() const { return m_unlocked; }
+		bool              TestRound() const { return m_test; }
 		int               Digipicks() const { return m_picks; }
 		void              Redraw();
 
@@ -101,7 +102,9 @@ namespace Hack
 
 		void Scan();    // a fresh search (opening the app, after a result)
 		void Rescan();  // the running search while the app is open: follows what the player looks at
-		void StartGame();
+		void StartGame(const std::string& a_id = "");
+		void ShowTest();
+		void StartTest();
 		void Finish();
 		void TakeDigipick();
 		void Show();
@@ -135,6 +138,8 @@ namespace Hack
 		int64_t                   m_lastScan = 0;
 		int64_t                   m_lockAt = -100000;  // when the current target was found (the lock-on animation)
 		int                       m_misses = 0;
+		bool                      m_test = false;  // a round from the test menu: no target, nothing opens, no digipick
+		int                       m_testGame = 0, m_testLevel = 0;
 
 		std::mutex                m_drawLock;
 		std::function<Image()>    m_nextDraw;

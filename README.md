@@ -8,7 +8,7 @@ Die App ist ein eigenes SFSE-Plugin (`StarPhoneHacking.dll`). Sie nutzt die App-
 ([`include/StarPhoneAPI.h`](include/StarPhoneAPI.h), aus dem [Repo der Mod](https://github.com/Stevenzsc/starfield-phone)
 übernommen).
 
-> **Testversion 0.1.5.** Zielerkennung und Aufschließen sind im Spiel noch nicht erprobt. Bitte mit einem Spielstand
+> **Testversion 0.2.0.** Zielerkennung und Aufschließen sind im Spiel noch nicht erprobt. Bitte mit einem Spielstand
 > testen, den du nicht brauchst, und `StarPhoneHacking.log` mitschicken.
 
 ## Voraussetzungen
@@ -43,11 +43,18 @@ obersten Zeile, danach bestimmt jeder Code, wo du als Nächstes wählst. Bilde i
 Die erste und die zweite Sequenz sind immer zusammen erreichbar. Je höher die Schlossstufe, desto größer das Raster,
 länger die Sequenzen und kürzer die Zeit.
 
+**Speicher-Dump (Terminals):** Im Speicherauszug stecken mehrere Wörter gleicher Länge, eines davon ist das Passwort.
+Ein falsches Wort kostet einen Versuch und zeigt, wie viele Buchstaben an der richtigen Stelle stehen (z. B. 3/7).
+Ein Klammerpaar in einer Zeile, etwa `[..]` oder `<..>`, löscht ein falsches Wort oder füllt die Versuche wieder auf.
+Vier Versuche; mit höchstens zwei Fehlern bleibt der Digipick erhalten.
+
 | Ansicht | Tasten |
 |---|---|
-| Ziel | Der Scan läuft von selbst mit; Enter startet, ↓ Einstellungen, Zurück verlässt die App |
-| Spiel | ← → bzw. ↑ ↓ wählen in der aktiven Zeile / Spalte, Enter übernimmt, Zurück trennt (mit Rückfrage) |
-| Ergebnis | Enter sucht neu |
+| Ziel | Der Scan läuft von selbst mit; Enter startet, ↑ Testmenü, ↓ Einstellungen, Zurück verlässt die App |
+| Code-Raster | ← → bzw. ↑ ↓ wählen in der aktiven Zeile / Spalte, Enter übernimmt, Zurück trennt (mit Rückfrage) |
+| Speicher-Dump | ← → ↑ ↓ bewegen (Wörter werden als Ganzes gewählt), Enter gibt ein, Zurück trennt |
+| Testmenü | ↑ ↓ Spiel, ← → Schlossstufe, Enter startet eine Testrunde (ohne Ziel, öffnet nichts, kostet nichts) |
+| Ergebnis | Enter: weiter (bzw. zurück ins Testmenü) |
 
 Steckst du das Handy weg, pausiert der Hack.
 

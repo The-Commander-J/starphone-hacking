@@ -3,7 +3,7 @@
 includes("lib/commonlibsf")
 
 set_project("StarPhoneHacking")
-set_version("0.1.5")
+set_version("0.2.0")
 set_languages("c++23")
 set_warnings("allextra")
 
@@ -14,7 +14,7 @@ add_requires("nlohmann_json")  -- the phone's answers (inventory)
 
 -- the core: game rules, drawing, the app (no game or Windows headers; also used by the test)
 local core_files = { "src/core/util.cpp", "src/core/canvas.cpp", "src/core/style.cpp", "src/core/codegrid.cpp",
-                     "src/core/codegrid_game.cpp", "src/core/draw.cpp", "src/core/app.cpp" }
+                     "src/core/codegrid_game.cpp", "src/core/memdump.cpp", "src/core/memdump_game.cpp", "src/core/draw.cpp", "src/core/app.cpp" }
 
 target("StarPhoneHacking")
     add_rules("commonlibsf.plugin", {
