@@ -1,5 +1,8 @@
 StarPhone Hacking („Override“): Hacking-Minispiel für Schlösser, als App für StarPhone Pro Max.
 
+Neu in 0.1.1:
+- Schlossstufe: versteht auch die Zahlen des Spiels (0, 25, 50, 75, 100 wie bei `lock 50` in der Konsole); der Rohwert steht im Log
+
 Neu in 0.1.0 (erste Testversion):
 - Ziel erkennen: das verschlossene Objekt vor dir (Tür, Container, Terminal, bis ca. 4,5 m)
 - Minispiel „Code-Raster“: Codes abwechselnd aus Zeile und Spalte in den Puffer holen, Sequenzen bilden

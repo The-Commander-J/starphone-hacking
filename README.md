@@ -8,7 +8,7 @@ Die App ist ein eigenes SFSE-Plugin (`StarPhoneHacking.dll`). Sie nutzt die App-
 ([`include/StarPhoneAPI.h`](include/StarPhoneAPI.h), aus dem [Repo der Mod](https://github.com/Stevenzsc/starfield-phone)
 übernommen).
 
-> **Testversion 0.1.0.** Zielerkennung und Aufschließen sind im Spiel noch nicht erprobt. Bitte mit einem Spielstand
+> **Testversion 0.1.1.** Zielerkennung und Aufschließen sind im Spiel noch nicht erprobt. Bitte mit einem Spielstand
 > testen, den du nicht brauchst, und `StarPhoneHacking.log` mitschicken.
 
 ## Voraussetzungen
@@ -57,7 +57,12 @@ werden. So bleiben Quests unberührt.
 **Einstellungen** (in der App mit ↓ oder unter *Einstellungen > App-Einstellungen*): Effekte (Scanlines, Glitches),
 Zeitlimit, Digipicks verbrauchen, Sprache.
 
-## Grenzen (0.1.0)
+## Schnell testen
+
+Konsole öffnen, einen Behälter oder eine Tür anklicken und `lock 50` eingeben (25 / 50 / 75 / 100 = Anfänger bis
+Meister). Mit `unlock` wieder öffnen, Digipicks mit `player.additem 0000000A 5`.
+
+## Grenzen (0.1.x)
 
 - Die Sicherheits-Fertigkeit wird noch nicht geprüft: Jede Stufe bis Meister ist hackbar, nur schwieriger.
 - Kein Einbruch, keine EP: Das Aufschließen über die App meldet keine Straftat und gibt keine Erfahrung.

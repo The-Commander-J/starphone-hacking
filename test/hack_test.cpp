@@ -171,6 +171,10 @@ namespace
 		t.Elapse(5);
 		CHECK(t.Over() && !t.Won());
 		CHECK(t.Goals()[0].state == CodeGrid::GoalState::kFailed);
+		// lock levels as stored by the game
+		CHECK(LevelFromRaw(0) == kNovice && LevelFromRaw(2) == kExpert && LevelFromRaw(4) == kRequiresKey);
+		CHECK(LevelFromRaw(25) == kAdvanced && LevelFromRaw(50) == kExpert && LevelFromRaw(75) == kMaster && LevelFromRaw(100) == kMaster);
+		CHECK(LevelFromRaw(255) == kRequiresKey && LevelFromRaw(-1) == kRequiresKey && LevelFromRaw(253) == kTerminalControlled);
 		// no time limit
 		CodeGrid n;
 		n.Generate(CodeGridFor(3, false), 9);

@@ -109,8 +109,10 @@ namespace GameSide
 		a_target.found = true;
 		a_target.formId = ref->GetFormID();
 		a_target.kind = KindOf(ref);
-		a_target.level = lock ? int(lock->baseLevel) : Hack::kUnlocked;
-		if (a_target.level < Hack::kNovice) a_target.level = Hack::kAdvanced;  // a leveled lock without a stored level
+		const int raw = lock ? int(static_cast<uint8_t>(lock->baseLevel)) : 0;
+		a_target.level = Hack::LevelFromRaw(raw);
+		REX::INFO("target: lock raw level {} (leveled {}, key {})", raw, lock && lock->flags.all(RE::REFR_LOCK::Flag::kLeveled),
+			lock && lock->key ? "yes" : "no");
 		a_target.distM = best.dist;
 		if (const char* name = ref->GetDisplayFullName(); name && *name) a_target.name = name;
 		REX::INFO("target: {:08X} kind {} level {} at {:.1f} m \"{}\"", a_target.formId, int(a_target.kind), a_target.level, a_target.distM,
