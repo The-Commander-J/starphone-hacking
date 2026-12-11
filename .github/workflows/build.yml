@@ -75,3 +75,23 @@ jobs:
             gh release create $tag $zip --target "${{ github.sha }}" --title "StarPhone Hacking $tag" --notes-file release-notes.md --repo "${{ github.repository }}"
           }
           if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: test release (other branches)
+        # a pre-release with the ZIP for testing, so it can be downloaded without the Actions page
+        if: github.ref != 'refs/heads/main' && github.event_name == 'push'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Select-String -Path xmake.lua -Pattern 'set_version\("([^"]+)"\)').Matches[0].Groups[1].Value
+          $tag = "v$version-test"
+          $zip = "StarPhoneHacking-$tag.zip"
+          Get-ChildItem out -Recurse -Filter *.pdb | Remove-Item
+          Compress-Archive -Path out/Data -DestinationPath $zip
+          gh release view $tag --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $zip --clobber --repo "${{ github.repository }}"
+          } else {
+            gh release create $tag $zip --prerelease --target "${{ github.sha }}" --title "StarPhone Hacking $tag (Test)" --notes-file release-notes.md --repo "${{ github.repository }}"
+          }
+          if ($LASTEXITCODE -ne 0) { exit 1 }
