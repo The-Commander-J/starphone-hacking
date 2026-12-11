@@ -19,7 +19,7 @@
 namespace Hack
 {
 	inline constexpr const char* kAppId = "commanderj.hacking";
-	inline constexpr const char* kVersion = "0.1.1";
+	inline constexpr const char* kVersion = "0.1.2";
 
 	// the phone's event numbers (StarPhoneAPI.h)
 	enum EventType { kOpen = 1, kClose = 2, kLink = 3, kKeyEvent = 4, kLanguage = 5, kPhone = 6, kText = 7, kDialog = 8, kTimer = 9, kFetch = 10, kAction = 11 };

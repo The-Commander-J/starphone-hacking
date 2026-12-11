@@ -8,7 +8,7 @@ Die App ist ein eigenes SFSE-Plugin (`StarPhoneHacking.dll`). Sie nutzt die App-
 ([`include/StarPhoneAPI.h`](include/StarPhoneAPI.h), aus dem [Repo der Mod](https://github.com/Stevenzsc/starfield-phone)
 übernommen).
 
-> **Testversion 0.1.1.** Zielerkennung und Aufschließen sind im Spiel noch nicht erprobt. Bitte mit einem Spielstand
+> **Testversion 0.1.2.** Zielerkennung und Aufschließen sind im Spiel noch nicht erprobt. Bitte mit einem Spielstand
 > testen, den du nicht brauchst, und `StarPhoneHacking.log` mitschicken.
 
 ## Voraussetzungen

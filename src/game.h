@@ -3,6 +3,8 @@
 
 #include "core/target.h"
 
+#include <string>
+
 namespace GameSide
 {
 	class StarfieldGame : public Hack::Game
@@ -10,6 +12,10 @@ namespace GameSide
 	public:
 		bool FindTarget(Hack::Target& a_target) override;
 		bool Unlock(uint32_t a_formId, std::string& a_why) override;
+
+		// the work, without the guard (public for the guard's callbacks)
+		bool FindTargetUnguarded(Hack::Target& a_target);
+		bool UnlockUnguarded(uint32_t a_formId, std::string& a_why);
 
 	private:
 		float m_unitsPerMetre = 0;  // 0 = not known yet (1 if the game works in metres, about 70 in old Bethesda units)
