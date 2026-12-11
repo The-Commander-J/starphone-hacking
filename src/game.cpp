@@ -183,11 +183,19 @@ namespace GameSide
 	bool StarfieldGame::FindTarget(Hack::Target& a_target)
 	{
 		FindCtx ctx{ this, &a_target };
-		REX::INFO("target: searching");
+		m_trace.clear();
 		const int r = Guarded([](void* a) -> int {
 			auto* c = static_cast<FindCtx*>(a);
 			return c->self->FindTargetUnguarded(*c->target) ? 1 : 0;
 		}, &ctx);
+		const uint32_t id = r == 1 ? a_target.formId : 0;
+		if (id != m_lastId || r == -1000) {
+			std::size_t from = 0;
+			for (std::size_t nl = m_trace.find('\n'); nl != std::string::npos; from = nl + 1, nl = m_trace.find('\n', from))
+				REX::INFO("{}", m_trace.substr(from, nl - from));
+			if (r == 0) REX::INFO("target: none in sight");
+		}
+		m_lastId = id;
 		if (r == -1000) {
 			REX::ERROR("target: the search crashed at \"{}\" (the game's data is not where CommonLibSF expects it)", static_cast<const char*>(g_step));
 			a_target = {};
@@ -202,7 +210,7 @@ namespace GameSide
 		g_step = "player";
 		auto* player = RE::PlayerCharacter::GetSingleton();
 		auto* cell = player ? player->parentCell : nullptr;
-		REX::INFO("target: player {}, cell {}", static_cast<const void*>(player), static_cast<const void*>(cell));
+		Trace("target: player {}, cell {}", static_cast<const void*>(player), static_cast<const void*>(cell));
 		if (!cell) return false;
 		g_step = "cell references";
 		RefArray refs;
@@ -232,7 +240,7 @@ namespace GameSide
 				break;
 			}
 		}
-		REX::INFO("target: {} references, {} locked, {} unreadable, pos ({:.1f}, {:.1f}, {:.1f}), yaw {:.2f}, pitch {:.2f}", refs.size, seen, faults, pos.x, pos.y, pos.z, yaw, pitch);
+		Trace("target: {} references, {} locked, {} unreadable, pos ({:.1f}, {:.1f}, {:.1f}), yaw {:.2f}, pitch {:.2f}", refs.size, seen, faults, pos.x, pos.y, pos.z, yaw, pitch);
 		if (!best.ref) return false;
 
 		g_step = "target details";
@@ -243,12 +251,12 @@ namespace GameSide
 		a_target.kind = KindOf(ref);
 		const int raw = lock ? int(static_cast<uint8_t>(lock->baseLevel)) : 0;
 		a_target.level = Hack::LevelFromRaw(raw);
-		REX::INFO("target: lock raw level {} (leveled {}, key {})", raw, lock && lock->flags.all(RE::REFR_LOCK::Flag::kLeveled),
+		Trace("target: lock raw level {} (leveled {}, key {})", raw, lock && lock->flags.all(RE::REFR_LOCK::Flag::kLeveled),
 			lock && lock->key ? "yes" : "no");
 		a_target.distM = best.dist;
 		g_step = "name";
 		if (const char* name = ref->GetDisplayFullName(); name && *name) a_target.name = name;
-		REX::INFO("target: {:08X} kind {} level {} at {:.1f} m \"{}\"", a_target.formId, int(a_target.kind), a_target.level, a_target.distM,
+		Trace("target: {:08X} kind {} level {} at {:.1f} m \"{}\"", a_target.formId, int(a_target.kind), a_target.level, a_target.distM,
 			a_target.name);
 		return true;
 	}

@@ -76,7 +76,8 @@ namespace
 		void SetTimer(const std::string& t, uint32_t ms, bool) override { timers[t] = ms; }
 		void Dialog(const std::string& t, const std::string&, const std::string&, const std::string&, const std::string&) override { dialogTag = t; }
 		void Sound(const std::string& n) override { lastSound = n; }
-		void Vibrate(float, float) override {}
+		int  vibrations = 0;
+		void Vibrate(float, float) override { ++vibrations; }
 		bool PreferGerman() override { return german; }
 		int64_t Millis() override { return now; }
 		void Post(Job j) override
@@ -210,22 +211,36 @@ namespace
 		Save(host.screen, "1_no_target");
 
 		// a door that needs a key
+		// the running scan finds it without a key
 		game.target = { true, 0x0012ABCD, "Tresortür · Brücke", Kind::kDoor, kRequiresKey, 2.1f };
-		Key(app, kEnter);
+		Tick(app, host, 480);
 		CHECK(app.CurrentView() == App::View::kBlocked);
 		Save(host.screen, "2_blocked");
-		Key(app, kEnter);  // scan again: still blocked; Enter does not start anything
+		Key(app, kEnter);  // Enter does not start anything
 		CHECK(app.CurrentView() == App::View::kBlocked);
+		// a short glance aside keeps it, a longer one loses it
+		game.target = {};
+		Tick(app, host, 400);  // one miss
+		CHECK(app.CurrentView() == App::View::kBlocked);
+		Tick(app, host, 500);
+		CHECK(app.CurrentView() == App::View::kNoTarget);
 
 		// a locked terminal at advanced level, three digipicks
 		game.target = { true, 0x0004F2A1, "Labor-Terminal", Kind::kTerminal, kAdvanced, 2.4f };
-		Key(app, kUp);
+		Tick(app, host, 480);
 		CHECK(app.CurrentView() == App::View::kTarget);
 		CHECK(host.fetched == "inventory:MISC");
 		app.OnEvent(Event{ kFetch, "picks", 0, 1, R"([{"id":"0000000A","name":"Digipick","type":"MISC","count":3},{"id":"00012345","name":"Klemmbrett","type":"MISC","count":1}])" });
 		CHECK(app.Digipicks() == 3);
-		Tick(app, host, 400);
+		Save(host.screen, "3a_lock_on");
+		Tick(app, host, 160);
+		Save(host.screen, "3b_lock_on");
+		Tick(app, host, 900);
 		Save(host.screen, "3_target");
+		// the same target again: no new lock-on
+		const int vib = host.vibrations;
+		Tick(app, host, 900);
+		CHECK(host.vibrations == vib);
 
 		// start: the intro, keys wait for it
 		Key(app, kEnter);
@@ -298,7 +313,7 @@ namespace
 		CHECK(host.store[kGlobal]["fx"] == "0");
 		app.OnEvent(Event{ kLink, "settings-back", 0, 0, "" });
 		CHECK(app.CurrentView() == App::View::kTarget);
-		CHECK(host.timers["fx"] == 0);  // no effects: no animation on the target screen
+		CHECK(host.timers["fx"] == 200);  // no effects: the scan still runs
 		Save(host.screen, "10_target_en_nofx");
 		Key(app, kEnter);
 		CHECK(host.timers["fx"] == 250);

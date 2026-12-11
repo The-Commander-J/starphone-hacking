@@ -1,5 +1,12 @@
 StarPhone Hacking („Override“): Hacking-Minispiel für Schlösser, als App für StarPhone Pro Max.
 
+Neu in 0.1.5:
+- Echtzeit-Scan: Solange die App offen ist, sucht sie laufend (alle 0,4 s) nach verschlossenen Objekten im Blickfeld; kein Enter mehr zum Neu-Scannen
+- Erfassungs-Animation: Kommt ein Ziel ins Blickfeld, schließen sich Eckklammern um die Zielkarte, eine Scanlinie läuft darüber, dazu ein kurzer Ton und Vibration („ZIEL ERFASST“)
+- Kurz wegschauen verliert das Ziel nicht sofort, erst nach zwei Fehltreffern
+- „Kein Ziel“ zeigt einen laufenden Radar-Scan
+- Weniger Log-Zeilen: Die Zielsuche schreibt nur noch, wenn sich das Ziel ändert
+
 Neu in 0.1.4:
 - Zielsuche: Die Liste der Objekte einer Zelle liegt in der aktuellen Spielversion an anderer Stelle als in CommonLibSF; die App sucht sie jetzt selbst (und merkt sich die Stelle). Jedes Objekt wird einzeln geschützt gelesen
 

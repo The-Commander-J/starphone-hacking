@@ -3,7 +3,9 @@
 
 #include "core/target.h"
 
+#include <format>
 #include <string>
+#include <utility>
 
 namespace GameSide
 {
@@ -17,7 +19,17 @@ namespace GameSide
 		bool FindTargetUnguarded(Hack::Target& a_target);
 		bool UnlockUnguarded(uint32_t a_formId, std::string& a_why);
 
+		// a line for the log; the lines of a search are written only when its result changed (the app scans often)
+		template <class... A>
+		void Trace(std::format_string<A...> a_fmt, A&&... a_args)
+		{
+			m_trace += std::format(a_fmt, std::forward<A>(a_args)...);
+			m_trace += '\n';
+		}
+
 	private:
+		std::string m_trace;
+		uint32_t    m_lastId = 0xFFFFFFFF;
 		float m_unitsPerMetre = 0;  // 0 = not known yet (1 if the game works in metres, about 70 in old Bethesda units)
 	};
 }

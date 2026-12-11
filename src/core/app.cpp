@@ -228,9 +228,38 @@ namespace Hack
 		m_view = !found ? View::kNoTarget : (Hackable(m_target.level) ? View::kTarget : View::kBlocked);
 		m_host.Log(found ? "target: " + KindName(m_target.kind) + " \"" + m_target.name + "\" level " + std::to_string(m_target.level) :
 		                   std::string("target: none"));
-		m_screenStart = m_host.Millis();
+		m_screenStart = m_lastScan = m_host.Millis();
+		m_lockAt = found ? m_screenStart : -100000;
+		m_misses = 0;
 		FetchPicks();
 		Show();
+	}
+
+	void App::Rescan()
+	{
+		m_lastScan = m_host.Millis();
+		Target     t;
+		const bool found = m_gameIf.FindTarget(t) && t.found;
+		if (found && m_target.found && t.formId == m_target.formId) {
+			m_target.distM = t.distM;
+			m_misses = 0;
+			return;
+		}
+		if (!found) {
+			// lost: only after two misses in a row, so a short glance aside does not drop it
+			if (!m_target.found || ++m_misses < 2) return;
+			m_target = {};
+			m_view = View::kNoTarget;
+			m_host.Log("target: lost");
+			return;
+		}
+		m_misses = 0;
+		m_target = t;
+		m_view = Hackable(t.level) ? View::kTarget : View::kBlocked;
+		m_lockAt = m_host.Millis();
+		m_host.Sound("move");
+		m_host.Vibrate(0.15f, 0.08f);
+		m_host.Log("target: " + KindName(t.kind) + " \"" + t.name + "\" level " + std::to_string(t.level));
 	}
 
 	void App::StartGame()
@@ -273,7 +302,8 @@ namespace Hack
 		int want = 0;
 		if (m_shown && m_view != View::kSettings) {
 			if (m_view == View::kPlay) want = m_set.effects ? 80 : 250;
-			else if (m_set.effects) want = 150;
+			else if (m_view == View::kResult) want = m_set.effects ? 150 : 0;
+			else want = m_set.effects ? 150 : 200;  // the running search
 		}
 		if (want == m_tickMs) return;
 		m_tickMs = want;
@@ -299,7 +329,19 @@ namespace Hack
 			if (!m_set.effects && sec == m_lastSecond && !m_intro) return;
 			m_lastSecond = sec;
 		}
-		if (m_set.effects || m_view == View::kPlay) Redraw();
+		const bool scanning = m_view == View::kTarget || m_view == View::kNoTarget || m_view == View::kBlocked;
+		if (scanning && now - m_lastScan >= kScanMs) {
+			const auto before = m_target.formId;
+			const auto view = m_view;
+			Rescan();
+			if (m_view != view || m_target.formId != before) {
+				Ticks();
+				Redraw();
+				return;
+			}
+		}
+		const bool lockOn = now - m_lockAt < kLockOnMs + 100;
+		if (m_set.effects || m_view == View::kPlay || (scanning && lockOn)) Redraw();
 	}
 
 	int App::Key(int a_key)
@@ -314,12 +356,10 @@ namespace Hack
 				StartGame();
 				return 1;
 			}
-			if (a_key == kUp) return Scan(), 1;
 			if (a_key == kDown) return ShowSettings(), 1;
 			return a_key == kBack ? 0 : 1;
 		case View::kNoTarget:
 		case View::kBlocked:
-			if (a_key == kEnter || a_key == kUp) return Scan(), 1;
 			if (a_key == kDown) return ShowSettings(), 1;
 			return a_key == kBack ? 0 : 1;
 		case View::kPlay:
@@ -464,7 +504,9 @@ namespace Hack
 			s.rows.push_back({ T("ZEIT", "TIME"), m_set.timeLimit ? std::to_string(CodeGridFor(m_target.level, true).timeMs / 1000) + " s" : T("ohne Limit", "no limit") });
 			if (m_set.digipicks && m_picks == 0) s.warn = T("Keine Digipicks im Inventar.", "No digipicks in your inventory.");
 			s.button = T("HACK STARTEN", "START HACK");
-			s.prompts = { { "Enter", T("Starten", "Start") }, { "↑", T("Neu suchen", "Scan again") }, { "↓", T("Einstellungen", "Settings") }, { BackKey(), T("Zurück", "Back") } };
+			s.prompts = { { "Enter", T("Starten", "Start") }, { "↓", T("Einstellungen", "Settings") }, { BackKey(), T("Zurück", "Back") } };
+			s.lockAge = int(m_host.Millis() - m_lockAt);
+			if (s.lockAge < kLockOnMs) s.panelRight = T("ZIEL ERFASST", "TARGET ACQUIRED");
 			draw = [s, w, h]() { return DrawTarget(s, w, h); };
 			break;
 		}
@@ -474,10 +516,11 @@ namespace Hack
 			s.head = head;
 			s.fx = fx;
 			if (m_view == View::kNoTarget) {
-				s.panelTitle = T("KEIN ZIEL", "NO TARGET");
+				s.panelTitle = T("SCAN LÄUFT", "SCANNING");
+				s.scanning = true;
 				s.title = T("Kein Ziel im Blick", "No target in sight");
-				s.text = T("Schau auf eine verschlossene Tür, ein Terminal oder einen Container in ein paar Metern und suche dann neu.",
-					"Look at a locked door, terminal or container a few metres away, then scan again.");
+				s.text = T("Schau auf eine verschlossene Tür, ein Terminal oder einen Container in ein paar Metern. Die App erfasst es von selbst.",
+					"Look at a locked door, terminal or container a few metres away. The app picks it up by itself.");
 			} else {
 				s.bad = true;
 				s.panelTitle = T("GESPERRT", "BLOCKED");
@@ -492,7 +535,8 @@ namespace Hack
 					T("Türen, die ein Terminal steuert, bleiben zu", "Doors that a terminal controls stay shut"),
 					T("So bleiben Quests unberührt", "So quests stay untouched") };
 			}
-			s.prompts = { { "Enter", T("Neu suchen", "Scan again") }, { "↓", T("Einstellungen", "Settings") }, { BackKey(), T("Zurück", "Back") } };
+			s.prompts = { { "↓", T("Einstellungen", "Settings") }, { BackKey(), T("Zurück", "Back") } };
+			s.lockAge = int(m_host.Millis() - m_lockAt);
 			draw = [s, w, h]() { return DrawMessage(s, w, h); };
 			break;
 		}

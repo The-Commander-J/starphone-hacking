@@ -37,6 +37,50 @@ namespace Hack
 
 	namespace
 	{
+		// corner brackets that close in on a box, a scan line over it and a flash: the lock-on
+		void LockOn(Canvas& c, const Layout& L, float x, float y, float w, float h, int age)
+		{
+			if (age < 0) return;
+			const float t = std::min(1.0f, float(age) / 450.0f);
+			const float ease = 1.0f - (1.0f - t) * (1.0f - t);
+			const float gap = 26.0f * (1.0f - ease) + 5.0f;
+			const float arm = 16.0f;
+			const float alpha = age < 800 ? 1.0f : 0.45f;
+			const Rgb   col = age < 800 ? kWhite : kEdge;
+			const int   th = std::max(1, L.S(2));
+			const float x0 = x - gap, y0 = y - gap, x1 = x + w + gap, y1 = y + h + gap;
+			auto corner = [&](float cx, float cy, float dx, float dy) {
+				const float hx = dx < 0 ? cx - arm : cx;
+				const float vy = dy < 0 ? cy - arm : cy;
+				c.Fill(L.X(hx), L.Y(cy) - (dy < 0 ? th : 0), L.S(arm), th, col, alpha);
+				c.Fill(L.X(cx) - (dx < 0 ? th : 0), L.Y(vy), th, L.S(arm), col, alpha);
+			};
+			corner(x0, y0, 1, 1);
+			corner(x1, y0, -1, 1);
+			corner(x0, y1, 1, -1);
+			corner(x1, y1, -1, -1);
+			if (age < 700) {
+				// a scan line runs over the box twice
+				const float p = std::fmod(float(age) / 350.0f, 1.0f);
+				const float sy = y + p * h;
+				c.Fill(L.X(x), L.Y(sy), L.S(w), std::max(1, L.S(2)), kMainLight, 0.85f);
+				c.Fill(L.X(x), L.Y(sy - 8), L.S(w), L.S(8), kMain, 0.25f);
+			}
+			if (age < 160) c.Fill(L.X(x), L.Y(y), L.S(w), L.S(h), kWhite, 0.18f * (1.0f - float(age) / 160.0f));
+		}
+
+		// a rotating sweep with a fading trail inside a ring
+		void Radar(Canvas& c, int cx, int cy, int r, int tMs, Rgb col)
+		{
+			const float a0 = float(tMs % 1600) / 1600.0f * 6.28319f;
+			for (int k = 0; k < 10; ++k) {
+				const float a = a0 - float(k) * 0.09f;
+				const float al = 1.0f - float(k) / 10.0f;
+				for (int d = 0; d <= r; ++d)
+					c.Dot(cx + int(float(d) * std::cos(a)), cy + int(float(d) * std::sin(a)), col, al);
+			}
+		}
+
 		Canvas Begin(int w, int h, const HeadInfo& head, const Effects& fx, Layout& L)
 		{
 			Canvas c(w, h);
@@ -73,6 +117,7 @@ namespace Hack
 		c.Fill(L.X(70), L.Y(134), L.S(3), L.S(4), kMainLight);
 		Draw::Text(c, L, 104, 113, c.Fit(s.name, L.F(17), L.S(470)), 17, kInk);
 		Draw::Spaced(c, L, 104, 137, s.sub, 8, 1, kDim);
+		LockOn(c, L, 40, 102, 556, 58, s.lockAge);
 		float y = 182;
 		for (const auto& [k, v] : s.rows) {
 			Draw::Spaced(c, L, 44, y + 3, k, 8.5f, 1.6f, kDim);
@@ -111,7 +156,9 @@ namespace Hack
 				c.Dot(cx + int(float(r) * std::cos(rad)), cy + int(float(r) * std::sin(rad)), accent);
 				c.Dot(cx + int(float(r) * 0.35f * std::cos(rad)), cy + int(float(r) * 0.35f * std::sin(rad)), accent);
 			}
+			if (s.scanning) Radar(c, cx, cy, r, s.fx.tMs, kWhite);
 		}
+		LockOn(c, L, 44, 108, 52, 52, s.lockAge);
 		Draw::Text(c, L, 112, 110, c.Fit(s.title, L.F(20), L.S(480)), 20, kInk);
 		float y = 140;
 		for (const auto& line : c.Wrap(s.text, L.F(13), L.S(480), 4)) {

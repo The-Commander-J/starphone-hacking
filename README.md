@@ -8,7 +8,7 @@ Die App ist ein eigenes SFSE-Plugin (`StarPhoneHacking.dll`). Sie nutzt die App-
 ([`include/StarPhoneAPI.h`](include/StarPhoneAPI.h), aus dem [Repo der Mod](https://github.com/Stevenzsc/starfield-phone)
 übernommen).
 
-> **Testversion 0.1.4.** Zielerkennung und Aufschließen sind im Spiel noch nicht erprobt. Bitte mit einem Spielstand
+> **Testversion 0.1.5.** Zielerkennung und Aufschließen sind im Spiel noch nicht erprobt. Bitte mit einem Spielstand
 > testen, den du nicht brauchst, und `StarPhoneHacking.log` mitschicken.
 
 ## Voraussetzungen
@@ -28,7 +28,7 @@ Data\SFSE\Plugins\StarPhoneHacking.dll
 ## So geht's
 
 1. Vor ein verschlossenes Objekt stellen und darauf schauen (bis ca. 4,5 m).
-2. Handy raus, **Override** öffnen. Die App zeigt das Ziel, die Schlossstufe und was der Versuch kostet.
+2. Handy raus, **Override** öffnen. Die App scannt laufend das Blickfeld und erfasst das Ziel von selbst, mit Schlossstufe und was der Versuch kostet.
 3. **Enter** startet den Hack.
 
 **Code-Raster:** Hole Codes in den Puffer, abwechselnd aus der aktiven Zeile und Spalte. Der erste Code kommt aus der
@@ -45,7 +45,7 @@ länger die Sequenzen und kürzer die Zeit.
 
 | Ansicht | Tasten |
 |---|---|
-| Ziel | Enter startet, ↑ sucht neu, ↓ Einstellungen, Zurück verlässt die App |
+| Ziel | Der Scan läuft von selbst mit; Enter startet, ↓ Einstellungen, Zurück verlässt die App |
 | Spiel | ← → bzw. ↑ ↓ wählen in der aktiven Zeile / Spalte, Enter übernimmt, Zurück trennt (mit Rückfrage) |
 | Ergebnis | Enter sucht neu |
 

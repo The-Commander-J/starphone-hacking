@@ -19,7 +19,9 @@
 namespace Hack
 {
 	inline constexpr const char* kAppId = "commanderj.hacking";
-	inline constexpr const char* kVersion = "0.1.4";
+	inline constexpr const char* kVersion = "0.1.5";
+	inline constexpr int         kScanMs = 400;     // the running search, every ... ms
+	inline constexpr int         kLockOnMs = 800;   // the lock-on animation
 
 	// the phone's event numbers (StarPhoneAPI.h)
 	enum EventType { kOpen = 1, kClose = 2, kLink = 3, kKeyEvent = 4, kLanguage = 5, kPhone = 6, kText = 7, kDialog = 8, kTimer = 9, kFetch = 10, kAction = 11 };
@@ -97,7 +99,8 @@ namespace Hack
 		int         Clock() const;  // ms since the current screen came up
 		HeadInfo    Head() const;
 
-		void Scan();
+		void Scan();    // a fresh search (opening the app, after a result)
+		void Rescan();  // the running search while the app is open: follows what the player looks at
 		void StartGame();
 		void Finish();
 		void TakeDigipick();
@@ -129,6 +132,9 @@ namespace Hack
 		bool                      m_won = false, m_unlocked = false, m_keptPick = false, m_tookPick = false;
 		std::string               m_unlockWhy;
 		int                       m_sessionMs = 0;
+		int64_t                   m_lastScan = 0;
+		int64_t                   m_lockAt = -100000;  // when the current target was found (the lock-on animation)
+		int                       m_misses = 0;
 
 		std::mutex                m_drawLock;
 		std::function<Image()>    m_nextDraw;
