@@ -8,7 +8,7 @@ Die App ist ein eigenes SFSE-Plugin (`StarPhoneHacking.dll`). Sie nutzt die App-
 ([`include/StarPhoneAPI.h`](include/StarPhoneAPI.h), aus dem [Repo der Mod](https://github.com/Stevenzsc/starfield-phone)
 übernommen).
 
-> **Testversion 0.2.0.** Zielerkennung und Aufschließen sind im Spiel noch nicht erprobt. Bitte mit einem Spielstand
+> **Testversion 0.3.0.** Zielerkennung und Aufschließen sind im Spiel noch nicht erprobt. Bitte mit einem Spielstand
 > testen, den du nicht brauchst, und `StarPhoneHacking.log` mitschicken.
 
 ## Voraussetzungen
@@ -48,11 +48,16 @@ Ein falsches Wort kostet einen Versuch und zeigt, wie viele Buchstaben an der ri
 Ein Klammerpaar in einer Zeile, etwa `[..]` oder `<..>`, löscht ein falsches Wort oder füllt die Versuche wieder auf.
 Vier Versuche; mit höchstens zwei Fehlern bleibt der Digipick erhalten.
 
+**Leitungsnetz (Türen):** Drehe die Leitungsteile, bis Strom von der Quelle links zu allen Knoten fließt (rechts, ab
+Stufe Experte auch einer unten). Leitungen mit Strom leuchten, Pulse laufen von der Quelle aus. Wer mit wenigen Drehungen
+auskommt (Anzeige „Bonus bis …“), behält den Digipick. Je höher die Stufe, desto größer das Netz.
+
 | Ansicht | Tasten |
 |---|---|
 | Ziel | Der Scan läuft von selbst mit; Enter startet, ↑ Testmenü, ↓ Einstellungen, Zurück verlässt die App |
 | Code-Raster | ← → bzw. ↑ ↓ wählen in der aktiven Zeile / Spalte, Enter übernimmt, Zurück trennt (mit Rückfrage) |
 | Speicher-Dump | ← → ↑ ↓ bewegen (Wörter werden als Ganzes gewählt), Enter gibt ein, Zurück trennt |
+| Leitungsnetz | ← → ↑ ↓ wählen ein Feld, Enter dreht es im Uhrzeigersinn, Zurück trennt |
 | Testmenü | ↑ ↓ Spiel, ← → Schlossstufe, Enter startet eine Testrunde (ohne Ziel, öffnet nichts, kostet nichts) |
 | Ergebnis | Enter: weiter (bzw. zurück ins Testmenü) |
 

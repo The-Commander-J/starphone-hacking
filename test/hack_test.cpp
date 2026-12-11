@@ -7,6 +7,9 @@
 #include "core/app.h"
 #include "core/codegrid.h"
 #include "core/memdump.h"
+#include "core/pipes.h"
+
+#include <bit>
 #include "core/util.h"
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -250,6 +253,9 @@ namespace
 		Tick(app, host, 320);
 		Save(host.screen, "4_intro");
 		Tick(app, host, 800);
+		Save(host.screen, "4b_build");
+		Key(app, kRight);  // still building: keys wait
+		Tick(app, host, 1000);
 		Save(host.screen, "5_play");
 		// two picks along the winning path, then a picture
 		auto keys = app.Mini()->WinningKeys();
@@ -314,11 +320,12 @@ namespace
 		CHECK(host.store[kGlobal]["fx"] == "0");
 		app.OnEvent(Event{ kLink, "settings-back", 0, 0, "" });
 		CHECK(app.CurrentView() == App::View::kTarget);
-		CHECK(host.timers["fx"] == 200);  // no effects: the scan still runs
+		CHECK(host.timers["fx"] == 150);  // no effects: the scan still runs
 		Save(host.screen, "10_target_en_nofx");
 		Key(app, kEnter);
+		CHECK(host.timers["fx"] == 80);  // the build-up runs smooth
+		Tick(app, host, 2500);
 		CHECK(host.timers["fx"] == 250);
-		Tick(app, host, 1500);
 		Save(host.screen, "11_play_en_nofx");
 
 		// other canvas sizes
@@ -448,7 +455,45 @@ namespace
 		CHECK(t.Over() && !t.Won());
 		// the kinds get their games
 		CHECK(MakeMiniGame(Kind::kTerminal)->Id() == "memdump");
-		CHECK(MakeMiniGame(Kind::kDoor)->Id() == "codegrid" && MakeMiniGame(Kind::kContainer)->Id() == "codegrid");
+		CHECK(MakeMiniGame(Kind::kDoor)->Id() == "pipes" && MakeMiniGame(Kind::kContainer)->Id() == "codegrid");
+	}
+
+	void TestPipes()
+	{
+		std::printf("pipes\n");
+		for (int lvl = 0; lvl < 4; ++lvl)
+			for (uint64_t seed = 1; seed <= 400; ++seed) {
+				const auto cfg = PipesFor(lvl, true);
+				Pipes      p;
+				p.Generate(cfg, seed * 31 + uint64_t(lvl));
+				CHECK(p.Rows() == cfg.rows && p.Cols() == cfg.cols);
+				CHECK(int(p.Sinks().size()) == cfg.sinks);
+				CHECK(p.Source().c == 0 && p.Source().side == Pipes::kW);
+				CHECK(!p.Over());
+				int turns = 0;
+				for (int k : p.SolutionTurns()) turns += k;
+				CHECK(turns > 0 && p.Par() == turns + cfg.slack);
+				// no tile is empty
+				for (int r = 0; r < p.Rows(); ++r)
+					for (int c = 0; c < p.Cols(); ++c) CHECK(std::popcount(unsigned(p.At(r, c))) >= 2);
+				auto g = MakeMiniGameById("pipes");
+				g->Start(lvl, true, seed * 31 + uint64_t(lvl));
+				for (int k : g->WinningKeys()) g->Key(k, 0);
+				CHECK(g->Over() && g->Won());
+				CHECK(g->Goals(true)[0].state == GoalInfo::kDone && g->Goals(true)[1].state == GoalInfo::kDone);
+			}
+		// turning: four turns bring a tile back
+		Pipes p;
+		p.Generate(PipesFor(0, true), 11);
+		const uint8_t t0 = p.At(p.CursorR(), p.CursorC());
+		for (int i = 0; i < 4 && !p.Over(); ++i) p.Turn();
+		if (!p.Over()) CHECK(p.At(p.CursorR(), p.CursorC()) == t0 && p.Turns() == 4);
+		CHECK(Pipes::Rotate(Pipes::kN) == Pipes::kE && Pipes::Rotate(Pipes::kW) == Pipes::kN);
+		// the time runs out
+		Pipes q;
+		q.Generate(PipesFor(3, true), 5);
+		q.Elapse(q.TimeMs());
+		CHECK(q.Over() && !q.Won());
 	}
 
 	void TestMenu()
@@ -472,7 +517,9 @@ namespace
 		Key(app, kEnter);
 		CHECK(app.CurrentView() == App::View::kPlay && app.TestRound());
 		CHECK(app.Mini() && app.Mini()->Id() == "memdump");
-		Tick(app, host, 1200);
+		Tick(app, host, 1300);
+		Save(host.screen, "22a_dump_build");
+		Tick(app, host, 1000);
 		Save(host.screen, "22_dump_play");
 		// walk and enter until a word was taken (wrong, most likely)
 		for (int i = 0; i < 120 && app.Mini()->Buffer().empty(); ++i) {
@@ -504,9 +551,45 @@ namespace
 		Key(app, kEnter);
 		CHECK(app.Mini() && app.Mini()->Id() == "memdump" && !app.TestRound());
 		for (int k : app.Mini()->WinningKeys()) Key(app, k);
-		Tick(app, host, 1200);
+		Tick(app, host, 2200);
 		for (int k : app.Mini()->WinningKeys()) Key(app, k);
 		CHECK(app.CurrentView() == App::View::kResult && game.unlockedId == 0x00051A2B);
+
+		// the conduit grid from the test menu (doors)
+		Key(app, kEnter);
+		Key(app, kUp);
+		CHECK(app.CurrentView() == App::View::kTest);
+		Key(app, kDown);  // from the memory dump to the conduit grid
+		Key(app, kRight);
+		Key(app, kRight);
+		Key(app, kRight);
+		Tick(app, host, 160);
+		Save(host.screen, "30_test_menu_pipes");
+		Key(app, kEnter);
+		CHECK(app.Mini() && app.Mini()->Id() == "pipes" && app.TestRound());
+		Tick(app, host, 1300);
+		Save(host.screen, "31_pipes_build");
+		Tick(app, host, 1200);
+		Save(host.screen, "32_pipes_play");
+		{
+			auto keys = app.Mini()->WinningKeys();
+			std::size_t half = keys.size() / 2;
+			for (std::size_t i = 0; i < half; ++i) Key(app, keys[i]);
+			Tick(app, host, 80);
+			Save(host.screen, "33_pipes_turning");
+			Tick(app, host, 400);
+			Save(host.screen, "34_pipes_half");
+			for (int k : app.Mini()->WinningKeys()) Key(app, k);
+		}
+		CHECK(app.CurrentView() == App::View::kResult && app.Unlocked());
+		Tick(app, host, 300);
+		Save(host.screen, "35_pipes_result");
+		// the radar, a moment later
+		Key(app, kEnter);
+		Key(app, kBack);
+		game.target = {};
+		Tick(app, host, 1200);
+		Save(host.screen, "36_scan_radar");
 	}
 }
 
@@ -522,6 +605,7 @@ int main(int argc, char** argv)
 	TestGrid();
 	TestApp();
 	TestDump();
+	TestPipes();
 	TestMenu();
 	std::printf("%d of %d checks failed\n", g_failed, g_checks);
 	return g_failed ? 1 : 0;

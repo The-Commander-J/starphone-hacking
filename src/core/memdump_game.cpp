@@ -10,6 +10,8 @@ namespace Hack
 {
 	namespace
 	{
+		constexpr int kBuildMs = 1300;
+
 		std::string ClockText(int a_ms)
 		{
 			const int s = (std::max(0, a_ms) + 999) / 1000;
@@ -179,6 +181,19 @@ namespace Hack
 				Draw::Text(c, L, 452, y, c.Fit(t, L.F(10.5f), L.S(152)), 10.5f, LogColor(log[std::size_t(i)].kind));
 				y += lh;
 			}
+
+			// ---- the build-up: boxes unfold, the dump comes in line by line, then the log ----
+			const Build b{ tMs };
+			if (!b.Done(kBuildMs)) {
+				for (int row = 0; row < MemDump::kRows; ++row)
+					for (int col = 0; col < 2; ++col)
+						Draw::Reveal(c, L, colX[col] - 2, top + float(row) * rowH, 196, rowH, b.P(420 + row * 38 + col * 70, 180), false, true);
+				Draw::Reveal(c, L, 446, 168, 164, 320, b.P(1000, 240), true, true);
+				Draw::Reveal(c, L, 444, 132, 170, 360, b.P(260, 300), true);
+				Draw::Reveal(c, L, 24, 132, 412, 360, b.P(120, 300), true);
+				Draw::Reveal(c, L, 24, 60, 250, 66, b.P(0, 280), false);
+				Draw::Reveal(c, L, 288, 60, 326, 66, b.P(100, 300), false);
+			}
 		}
 	}
 
@@ -187,6 +202,7 @@ namespace Hack
 	public:
 		std::string Id() const override { return "memdump"; }
 		std::string Name(bool a_de) const override { return a_de ? "Speicher-Dump" : "Memory dump"; }
+		int         IntroMs() const override { return kBuildMs; }
 		void        SetLanguage(bool a_de) override { m_de = a_de; }
 
 		void Start(int a_level, bool a_timeLimit, uint64_t a_seed) override

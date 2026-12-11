@@ -10,6 +10,8 @@ namespace Hack
 {
 	namespace
 	{
+		constexpr int kBuildMs = 1250;
+
 		std::string Clock(int a_ms)
 		{
 			const int s = (std::max(0, a_ms) + 999) / 1000;
@@ -121,6 +123,17 @@ namespace Hack
 				else if (gi.state == GoalInfo::kFailed) st = de ? "VERPASST" : "MISSED";
 				Draw::GoalRow(c, L, 348, 168 + float(i) * 64, 254, int(i) + 1, gi, st, !g.Over());
 			}
+
+			// ---- the build-up: boxes unfold, the grid comes in row by row, then the sequences ----
+			const Build b{ tMs };
+			if (!b.Done(kBuildMs)) {
+				for (int r = 0; r < size; ++r) Draw::Reveal(c, L, gx, gy + cell * float(r), cell * float(size), cell, b.P(380 + r * 70, 170), false, true);
+				for (std::size_t i = 0; i < goals.size(); ++i) Draw::Reveal(c, L, 348, 168 + float(i) * 64, 254, 58, b.P(620 + int(i) * 120, 220), false, true);
+				Draw::Reveal(c, L, 338, 132, 276, 360, b.P(230, 300), true);
+				Draw::Reveal(c, L, 24, 132, 302, 360, b.P(120, 300), true);
+				Draw::Reveal(c, L, 24, 60, 250, 66, b.P(0, 280), false);
+				Draw::Reveal(c, L, 288, 60, 326, 66, b.P(100, 300), false);
+			}
 		}
 	}
 
@@ -129,6 +142,7 @@ namespace Hack
 	public:
 		std::string Id() const override { return "codegrid"; }
 		std::string Name(bool a_de) const override { return a_de ? "Code-Raster" : "Code grid"; }
+		int         IntroMs() const override { return kBuildMs; }
 
 		void Start(int a_level, bool a_timeLimit, uint64_t a_seed) override
 		{
@@ -199,13 +213,14 @@ namespace Hack
 	};
 
 	std::unique_ptr<MiniGame> MakeMemDumpGame();  // memdump_game.cpp
+	std::unique_ptr<MiniGame> MakePipesGame();    // pipes_game.cpp
 
 	std::unique_ptr<MiniGame> MakeMiniGame(Kind a_kind)
 	{
 		// one game per kind of object
 		switch (a_kind) {
 		case Kind::kTerminal: return MakeMemDumpGame();
-		case Kind::kDoor:
+		case Kind::kDoor: return MakePipesGame();
 		case Kind::kContainer:
 		case Kind::kOther:
 		default: return std::make_unique<CodeGridGame>();
@@ -216,6 +231,7 @@ namespace Hack
 	{
 		if (a_id == "codegrid") return std::make_unique<CodeGridGame>();
 		if (a_id == "memdump") return MakeMemDumpGame();
+		if (a_id == "pipes") return MakePipesGame();
 		return nullptr;
 	}
 }

@@ -340,9 +340,10 @@ namespace Hack
 	{
 		int want = 0;
 		if (m_shown && m_view != View::kSettings) {
-			if (m_view == View::kPlay) want = m_set.effects ? 80 : 250;
+			if (m_view == View::kPlay) want = m_set.effects || m_intro ? 80 : 250;
 			else if (m_view == View::kResult || m_view == View::kTest) want = m_set.effects ? 150 : 0;
-			else want = m_set.effects ? 150 : 200;  // the running search
+			else if (m_view == View::kNoTarget) want = m_set.effects ? 80 : 150;  // the running search: the radar
+			else want = 150;
 		}
 		if (want == m_tickMs) return;
 		m_tickMs = want;
@@ -355,7 +356,10 @@ namespace Hack
 		const int     dt = int(std::clamp<int64_t>(now - m_lastTick, 0, 300));
 		m_lastTick = now;
 		if (m_view == View::kPlay && m_mini) {
-			if (m_intro && Clock() >= Draw::kIntroMs) m_intro = false;
+			if (m_intro && Clock() >= Draw::kIntroMs + m_mini->IntroMs()) {
+				m_intro = false;
+				Ticks();
+			}
 			if (!m_intro) {
 				m_mini->Elapse(dt);
 				m_sessionMs += dt;
@@ -380,7 +384,7 @@ namespace Hack
 			}
 		}
 		const bool lockOn = now - m_lockAt < kLockOnMs + 100;
-		if (m_set.effects || m_view == View::kPlay || (scanning && lockOn)) Redraw();
+		if (m_set.effects || m_view == View::kPlay || scanning || lockOn) Redraw();
 	}
 
 	int App::Key(int a_key)
@@ -415,7 +419,7 @@ namespace Hack
 		}
 		case View::kPlay:
 			if (!m_mini) return 0;
-			if (m_intro) return a_key == kBack ? 1 : 1;
+			if (m_intro && a_key != kBack) return 1;  // the screen still builds
 			if (a_key == kBack) {
 				m_host.Dialog("disconnect", T("Verbindung trennen?", "Disconnect?"),
 					T("Der Hack endet mit dem, was im Puffer steht.", "The hack ends with what the buffer holds."), T("Trennen", "Disconnect"),
@@ -568,6 +572,7 @@ namespace Hack
 				{ BackKey(), T("Zurück", "Back") } };
 			s.lockAge = int(m_host.Millis() - m_lockAt);
 			if (s.lockAge < kLockOnMs) s.panelRight = T("ZIEL ERFASST", "TARGET ACQUIRED");
+			s.live = T("LIVE-SCAN AKTIV", "LIVE SCAN ON");
 			draw = [s, w, h]() { return DrawTarget(s, w, h); };
 			break;
 		}
@@ -582,6 +587,8 @@ namespace Hack
 				s.title = T("Kein Ziel im Blick", "No target in sight");
 				s.text = T("Schau auf eine verschlossene Tür, ein Terminal oder einen Container in ein paar Metern. Die App erfasst es von selbst.",
 					"Look at a locked door, terminal or container a few metres away. The app picks it up by itself.");
+				s.scanLabel = T("SCANNE BLICKFELD", "SCANNING VIEW");
+				s.lines = { T("Reichweite bis 4,5 m", "Range up to 4.5 m") };
 			} else {
 				s.bad = true;
 				s.panelTitle = T("GESPERRT", "BLOCKED");
@@ -598,6 +605,7 @@ namespace Hack
 			}
 			s.prompts = { { "↑", T("Testmenü", "Test menu") }, { "↓", T("Einstellungen", "Settings") }, { BackKey(), T("Zurück", "Back") } };
 			s.lockAge = int(m_host.Millis() - m_lockAt);
+			s.live = T("LIVE-SCAN AKTIV", "LIVE SCAN ON");
 			draw = [s, w, h]() { return DrawMessage(s, w, h); };
 			break;
 		}
@@ -609,8 +617,10 @@ namespace Hack
 			s.panelRight = T("OHNE ZIEL · OHNE KOSTEN", "NO TARGET · NO COST");
 			for (const auto& g : kGames) {
 				const auto mini = MakeMiniGameById(g.id);
-				std::string sub = std::string(g.id) == "memdump" ? T("TERMINALS · PASSWORT IM SPEICHER FINDEN", "TERMINALS · FIND THE PASSWORD IN MEMORY") :
-				                                                  T("TÜREN · CONTAINER · CODES IN DEN PUFFER", "DOORS · CONTAINERS · CODES INTO THE BUFFER");
+				const std::string id = g.id;
+				std::string       sub = id == "memdump" ? T("TERMINALS · PASSWORT IM SPEICHER FINDEN", "TERMINALS · FIND THE PASSWORD IN MEMORY") :
+				                        id == "pipes"   ? T("TÜREN · LEITUNGEN DREHEN, STROMKREIS SCHLIESSEN", "DOORS · TURN THE PIPES, CLOSE THE CIRCUIT") :
+				                                          T("CONTAINER · CODES IN DEN PUFFER", "CONTAINERS · CODES INTO THE BUFFER");
 				s.items.push_back({ mini->Name(de), sub });
 			}
 			s.selected = m_testGame;

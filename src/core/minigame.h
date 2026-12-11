@@ -37,6 +37,9 @@ namespace Hack
 		virtual std::string Name(bool a_de) const = 0;
 		// the language of texts made in the game itself (before Start)
 		virtual void SetLanguage(bool) {}
+		// how long the screen takes to build after the connect box (keys wait for it); the painter gets the time since
+		// the build started
+		virtual int IntroMs() const { return 1000; }
 		// a new round for a lock level (0 novice .. 3 master)
 		virtual void Start(int a_level, bool a_timeLimit, uint64_t a_seed) = 0;
 		// a key while the game is on screen (Back is the app's); a_nowMs: the app's clock, for effects
@@ -62,9 +65,9 @@ namespace Hack
 		virtual std::vector<int> WinningKeys() const = 0;
 	};
 
-	// the game for a kind of object: terminals get the memory dump, everything else the code grid
+	// the game for a kind of object: doors get the conduit grid, terminals the memory dump, the rest the code grid
 	std::unique_ptr<MiniGame> MakeMiniGame(Kind a_kind);
-	// by id ("codegrid", "memdump"); nullptr if unknown
+	// by id ("codegrid", "memdump", "pipes"); nullptr if unknown
 	std::unique_ptr<MiniGame> MakeMiniGameById(const std::string& a_id);
 	// every game, for the test menu: id and the kind it stands for
 	struct GameEntry
@@ -72,5 +75,5 @@ namespace Hack
 		const char* id;
 		Kind        kind;
 	};
-	inline constexpr GameEntry kGames[] = { { "codegrid", Kind::kContainer }, { "memdump", Kind::kTerminal } };
+	inline constexpr GameEntry kGames[] = { { "codegrid", Kind::kContainer }, { "memdump", Kind::kTerminal }, { "pipes", Kind::kDoor } };
 }

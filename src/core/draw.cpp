@@ -69,6 +69,73 @@ namespace Hack
 			if (age < 160) c.Fill(L.X(x), L.Y(y), L.S(w), L.S(h), kWhite, 0.18f * (1.0f - float(age) / 160.0f));
 		}
 
+
+		void Ring(Canvas& c, int cx, int cy, int r, Rgb col, float alpha, int stepDeg)
+		{
+			for (int a = 0; a < 360; a += stepDeg) {
+				const float rad = float(a) * 0.0174533f;
+				c.Dot(cx + int(float(r) * std::cos(rad)), cy + int(float(r) * std::sin(rad)), col, alpha);
+			}
+		}
+
+		// the live search: a radar with a sweep, rings, a pulse and blips that light up when the sweep passes
+		void BigRadar(Canvas& c, const Layout& L, float x, float y, float rr, int tMs)
+		{
+			const int cx = L.X(x), cy = L.Y(y), r = L.S(rr);
+			for (int dy = -r; dy <= r; ++dy) {
+				const int half = int(std::sqrt(float(r * r - dy * dy)));
+				c.Fill(cx - half, cy + dy, half * 2, 1, kPanelFill, 0.85f);
+			}
+			Ring(c, cx, cy, r, kEdge, 1.0f, 1);
+			Ring(c, cx, cy, r * 2 / 3, kEdgeDim, 1.0f, 2);
+			Ring(c, cx, cy, r / 3, kEdgeDim, 1.0f, 3);
+			c.Fill(cx - r, cy, r * 2, 1, kEdgeDim, 0.6f);
+			c.Fill(cx, cy - r, 1, r * 2, kEdgeDim, 0.6f);
+			for (int a = 0; a < 360; a += 15) {
+				const float rad = float(a) * 0.0174533f;
+				const int   len = a % 45 == 0 ? L.S(8) : L.S(4);
+				for (int k = 0; k < len; ++k)
+					c.Dot(cx + int(float(r + 2 + k) * std::cos(rad)), cy + int(float(r + 2 + k) * std::sin(rad)), kEdge);
+			}
+			// the pulse
+			const int   pt = tMs % 1700;
+			const float pr = float(pt) / 1700.0f;
+			Ring(c, cx, cy, int(float(r) * pr), kMainLight, 0.55f * (1.0f - pr), 2);
+			// the sweep with its trail
+			const float sweep = float(tMs % 2200) / 2200.0f * 6.28319f;
+			for (int k = 0; k < 36; ++k) {
+				const float a = sweep - float(k) * 0.022f;
+				const float al = (k == 0 ? 1.0f : 0.42f) * (1.0f - float(k) / 36.0f);
+				const Rgb   col = k == 0 ? kWhite : kMain;
+				for (int d = 0; d <= r; d += (k == 0 ? 1 : 2))
+					c.Dot(cx + int(float(d) * std::cos(a)), cy + int(float(d) * std::sin(a)), col, al);
+			}
+			// blips: they glow where the sweep just passed, a new set every few turns
+			const int set = tMs / 6600;
+			for (int i = 0; i < 6; ++i) {
+				const uint32_t hsh = uint32_t(set * 7919 + i * 104729) * 2654435761u;
+				const float    ba = float(hsh % 6283) / 1000.0f;
+				const float    bd = 0.25f + float((hsh >> 13) % 70) / 100.0f;
+				float          since = sweep - ba;
+				while (since < 0) since += 6.28319f;
+				const float glow = std::max(0.0f, 1.0f - since / 2.2f);
+				if (glow <= 0) continue;
+				const int bx = cx + int(std::cos(ba) * bd * float(r)), by = cy + int(std::sin(ba) * bd * float(r));
+				const int bs = std::max(2, L.S(4));
+				c.Fill(bx - bs / 2, by - bs / 2, bs, bs, i == 0 ? kMainLight : kEdge, glow);
+			}
+			c.Fill(cx - L.S(3), cy - L.S(3), L.S(6), L.S(6), kMainLight);
+		}
+
+		// a small "live" mark: the search keeps running
+		void LiveMark(Canvas& c, const Layout& L, float x, float y, int tMs, const std::string& a_text)
+		{
+			const float pulse = 0.5f + 0.5f * std::sin(float(tMs) / 160.0f);
+			c.Fill(L.X(x), L.Y(y + 1), L.S(7), L.S(7), kMainLight, 0.35f + 0.65f * pulse);
+			c.Frame(L.X(x - 3), L.Y(y - 2), L.S(13), L.S(13), 1, kEdge);
+			Draw::Spaced(c, L, x + 16, y, a_text, 7.5f, 1.4f, kMainLight);
+		}
+
 		// a rotating sweep with a fading trail inside a ring
 		void Radar(Canvas& c, int cx, int cy, int r, int tMs, Rgb col)
 		{
@@ -91,10 +158,13 @@ namespace Hack
 			return c;
 		}
 
-		Image Finish(Canvas& c, const Layout& L, const Prompts& prompts, const Effects& fx, bool glitch)
+		// a_hackFx: scanlines and glitches, only once a hack runs
+		Image Finish(Canvas& c, const Layout& L, const Prompts& prompts, const Effects& fx, bool a_hackFx)
 		{
-			Draw::Scanlines(c, L, fx.tMs, fx.strength);
-			if (glitch) Draw::Glitch(c, L, fx.tMs, fx.strength);
+			if (a_hackFx) {
+				Draw::Scanlines(c, L, fx.tMs, fx.strength);
+				Draw::Glitch(c, L, fx.tMs, fx.strength);
+			}
 			// the prompts stay clear of the effects
 			c.Fill(0, L.promptTop - L.S(4), c.W(), c.H() - L.promptTop + L.S(4), kBg);
 			Draw::PromptBar(c, L, prompts);
@@ -133,7 +203,7 @@ namespace Hack
 		}
 		Draw::Text(c, L, 44, ly + 66, c.Fit(s.note, L.F(13), L.S(548)), 13, kDim);
 		Draw::SignalBars(c, L, 600, 480, s.fx.tMs);
-		return Finish(c, L, s.prompts, s.fx, true);
+		return Finish(c, L, s.prompts, s.fx, false);
 	}
 
 	Image DrawTarget(const TargetScene& s, int w, int h)
@@ -165,8 +235,9 @@ namespace Hack
 			Draw::Chamfer(c, L, 44, 428, bw, 36, 8, kMain, kWhite);
 			Draw::Spaced(c, L, 60, 438, s.button, 12, 1.5f, kWhite);
 		}
+		LiveMark(c, L, 44, 474, s.fx.tMs, s.live);
 		Draw::SignalBars(c, L, 600, 480, s.fx.tMs);
-		return Finish(c, L, s.prompts, s.fx, true);
+		return Finish(c, L, s.prompts, s.fx, false);
 	}
 
 	Image DrawMessage(const MessageScene& s, int w, int h)
@@ -193,31 +264,71 @@ namespace Hack
 			if (s.scanning) Radar(c, cx, cy, r, s.fx.tMs, kWhite);
 		}
 		LockOn(c, L, 44, 108, 52, 52, s.lockAge);
-		Draw::Text(c, L, 112, 110, c.Fit(s.title, L.F(20), L.S(480)), 20, kInk);
+		const float textW = s.scanning ? 300.0f : 480.0f;
+		Draw::Text(c, L, 112, 110, c.Fit(s.title, L.F(20), L.S(textW)), 20, kInk);
 		float y = 140;
-		for (const auto& line : c.Wrap(s.text, L.F(13), L.S(480), 4)) {
+		for (const auto& line : c.Wrap(s.text, L.F(13), L.S(textW), 5)) {
 			Draw::Text(c, L, 112, y, line, 13, kDim);
 			y += 19;
 		}
 		y = std::max(y + 18, 200.0f);
+		if (s.scanning) {
+			// the status: a label with running dots and a bar that keeps sweeping
+			const int   dots = (s.fx.tMs / 350) % 4;
+			std::string label = s.scanLabel;
+			for (int i = 0; i < dots; ++i) label += " .";
+			Draw::Spaced(c, L, 48, y, label, 9.5f, 2, kMainLight);
+			c.Fill(L.X(48), L.Y(y + 18), L.S(360), L.S(4), kEdgeDim, 0.6f);
+			const float ph = float(s.fx.tMs % 1500) / 1500.0f;
+			const float bx = 48 + (360 - 90) * (ph < 0.5f ? ph * 2 : 2 - ph * 2);
+			c.Fill(L.X(bx), L.Y(y + 18), L.S(90), L.S(4), kMainLight);
+			y += 40;
+			// a readout that keeps changing
+			for (int i = 0; i < 4; ++i) {
+				const uint32_t hsh = uint32_t((s.fx.tMs / 260 + i * 31) * 2654435761u);
+				char           buf[64];
+				std::snprintf(buf, sizeof(buf), "0x%04X  %02u.%01u M  %s", unsigned(hsh >> 16), (hsh >> 8) % 5, (hsh >> 4) % 10,
+					i == 0 ? "..." : (hsh % 7 == 0 ? "ECHO" : "---"));
+				Draw::Text(c, L, 48, y, buf, 10.5f, i == 0 ? kInk : kMicro);
+				y += 17;
+			}
+			y += 8;
+		}
 		for (const auto& line : s.lines) {
 			c.Fill(L.X(48), L.Y(y + 7), L.S(5), L.S(5), kEdge);
-			Draw::Text(c, L, 62, y, c.Fit(line, L.F(13), L.S(530)), 13, kInk);
+			Draw::Text(c, L, 62, y, c.Fit(line, L.F(13), L.S(s.scanning ? 340.0f : 530.0f)), 13, kInk);
 			y += 24;
 		}
+		if (s.scanning) {
+			BigRadar(c, L, 500, 300, 92, s.fx.tMs);
+			// a beam that runs down over the panel
+			const float by = 100 + float(s.fx.tMs % 2400) / 2400.0f * 380.0f;
+			for (int k = 0; k < 10; ++k) c.Fill(L.X(26), L.Y(by - float(k) * 3), L.S(584), L.S(3), kMain, 0.10f * (1.0f - float(k) / 10.0f));
+			c.Fill(L.X(26), L.Y(by), L.S(584), 1, kMainLight, 0.55f);
+		}
+		LiveMark(c, L, 44, 474, s.fx.tMs, s.live);
 		Draw::SignalBars(c, L, 600, 480, s.fx.tMs);
-		return Finish(c, L, s.prompts, s.fx, true);
+		return Finish(c, L, s.prompts, s.fx, false);
 	}
 
 	Image DrawPlay(const PlayScene& s, int w, int h)
 	{
 		Layout L;
 		Canvas c = Begin(w, h, s.head, s.fx, L);
-		if (s.paint) s.paint(c, L, s.fx.tMs);
-		if (s.fx.strength > 0) {
-			Draw::Burst(c, L, s.burstAge);
-			if (s.intro) Draw::Intro(c, L, s.fx.tMs, s.introTitle, s.introSub);
+		const bool connecting = s.intro && s.fx.tMs < Draw::kIntroMs;
+		const int  buildT = s.fx.tMs - Draw::kIntroMs;
+		if (s.paint && !connecting) {
+			// while the screen builds, the parts not there yet show the background
+			Image base;
+			if (s.intro) {
+				base = c.Mut();
+				Draw::SetRevealBase(&base);
+			}
+			s.paint(c, L, std::max(0, buildT));
+			Draw::SetRevealBase(nullptr);
 		}
+		Draw::Burst(c, L, s.fx.strength > 0 ? s.burstAge : -1);
+		if (connecting) Draw::Intro(c, L, s.fx.tMs, s.introTitle, s.introSub);
 		return Finish(c, L, s.prompts, s.fx, true);
 	}
 
@@ -246,16 +357,20 @@ namespace Hack
 		}
 		Draw::Text(c, L, 108, 103, c.Fit(s.title, L.F(22), L.S(480)), 22, kInk);
 		Draw::Spaced(c, L, 108, 134, s.sub, 8, 1, kDim);
-		Draw::Spaced(c, L, 44, 166, s.bufferLabel, 9.5f, 2, kMainLight);
-		const int   n = std::max(1, s.bufferMax);
-		const float gap = 5, sw = std::min(42.0f, (360.0f - gap * float(n - 1)) / float(n));
-		for (int i = 0; i < n; ++i) {
-			const bool full = i < int(s.buffer.size());
-			Draw::Slot(c, L, 44 + float(i) * (sw + gap), 182, sw, 26, full ? s.buffer[std::size_t(i)] : "", full, false);
+		float gy = 172;
+		if (s.bufferMax > 0) {
+			Draw::Spaced(c, L, 44, 166, s.bufferLabel, 9.5f, 2, kMainLight);
+			const int   n = s.bufferMax;
+			const float gap = 5, sw = std::min(42.0f, (360.0f - gap * float(n - 1)) / float(n));
+			for (int i = 0; i < n; ++i) {
+				const bool full = i < int(s.buffer.size());
+				Draw::Slot(c, L, 44 + float(i) * (sw + gap), 182, sw, 26, full ? s.buffer[std::size_t(i)] : "", full, false);
+			}
+			gy = 222;
 		}
 		for (std::size_t i = 0; i < s.goals.size(); ++i) {
 			const std::string st = i < s.goalStates.size() ? s.goalStates[i] : std::string();
-			Draw::GoalRow(c, L, 40, 222 + float(i) * 64, 556, int(i) + 1, s.goals[i], st, false);
+			Draw::GoalRow(c, L, 40, gy + float(i) * 64, 556, int(i) + 1, s.goals[i], st, false);
 		}
 		Draw::SignalBars(c, L, 600, 480, s.fx.tMs);
 		return Finish(c, L, s.prompts, s.fx, true);

@@ -326,5 +326,42 @@ namespace Hack
 			Spaced(c, L, 136, 222, a_sub, 7, 0.6f, kMicro);
 			Bar(c, L, 136, 248, 364, 6, float(a_tMs) / float(kIntroMs * 80 / 100), kEdge);
 		}
+	
+		namespace
+		{
+			thread_local const Image* g_revealBase = nullptr;
+		}
+
+		void SetRevealBase(const Image* a_base) { g_revealBase = a_base; }
+
+		void Reveal(Canvas& c, const Layout& L, float x, float y, float w, float h, float a_part, bool a_vertical, bool a_inPanel)
+		{
+			if (a_part >= 1.0f) return;
+			const int x0 = std::max(0, L.X(x)), y0 = std::max(0, L.Y(y));
+			const int x1 = std::min(c.W(), L.X(x + w)), y1 = std::min(c.H(), L.Y(y + h));
+			if (x1 <= x0 || y1 <= y0) return;
+			const float p = std::max(0.0f, a_part);
+			const int   hx = a_vertical ? x0 : x0 + int(float(x1 - x0) * p);
+			const int   hy = a_vertical ? y0 + int(float(y1 - y0) * p) : y0;
+			Image&      im = c.Mut();
+			const Image* base = g_revealBase && g_revealBase->w == im.w && g_revealBase->h == im.h ? g_revealBase : nullptr;
+			for (int yy = hy; yy < y1; ++yy) {
+				auto* dst = &im.rgba[(std::size_t(yy) * std::size_t(im.w) + std::size_t(hx)) * 4];
+				if (base) {
+					const auto* src = &base->rgba[(std::size_t(yy) * std::size_t(im.w) + std::size_t(hx)) * 4];
+					std::memcpy(dst, src, std::size_t(x1 - hx) * 4);
+				} else c.Fill(hx, yy, x1 - hx, 1, kBg);
+				if (a_inPanel) c.Fill(hx, yy, x1 - hx, 1, kPanelFill, 0.92f);
+			}
+			if (p <= 0.0f) return;
+			// the growing edge
+			if (a_vertical) {
+				c.Fill(x0, hy - L.S(6), x1 - x0, L.S(6), kMainLight, 0.18f);
+				c.Fill(x0, hy - L.S(2), x1 - x0, L.S(2), kWhite, 0.85f);
+			} else {
+				c.Fill(hx - L.S(6), y0, L.S(6), y1 - y0, kMainLight, 0.18f);
+				c.Fill(hx - L.S(2), y0, L.S(2), y1 - y0, kWhite, 0.85f);
+			}
+		}
 	}
 }

@@ -49,6 +49,18 @@ namespace Hack
 	};
 	Layout MakeLayout(int a_w, int a_h);
 
+	// the build-up of a game screen: progress of a part that starts after a_delay ms and takes a_dur ms
+	struct Build
+	{
+		int   t = 100000;  // ms since the build started
+		float P(int a_delay, int a_dur) const
+		{
+			const float p = float(t - a_delay) / float(std::max(1, a_dur));
+			return p <= 0 ? 0.0f : (p >= 1 ? 1.0f : 1.0f - (1.0f - p) * (1.0f - p));
+		}
+		bool Done(int a_ms) const { return t >= a_ms; }
+	};
+
 	namespace Draw
 	{
 		void Background(Canvas& c, const Layout& L);
@@ -80,7 +92,12 @@ namespace Hack
 		// a short burst of slices (after a pick): a_age = ms since it started
 		void Burst(Canvas& c, const Layout& L, int a_age);
 		// the start of a session: flicker and the "connecting" box (a_tMs < kIntroMs)
-		inline constexpr int kIntroMs = 900;
+		inline constexpr int kIntroMs = 700;  // the connect box; then the game builds its screen (MiniGame::IntroMs)
 		void Intro(Canvas& c, const Layout& L, int a_tMs, const std::string& a_title, const std::string& a_sub);
+		// the picture under the game (background and header), for Reveal; nullptr: plain background colour (this thread)
+		void SetRevealBase(const Image* a_base);
+		// hides what is not built yet: the part of a box after a_part (0..1), with a bright edge where it grows;
+		// a_inPanel: the box lies in a Panel, which shows through
+		void Reveal(Canvas& c, const Layout& L, float x, float y, float w, float h, float a_part, bool a_vertical, bool a_inPanel = false);
 	}
 }

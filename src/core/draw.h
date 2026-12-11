@@ -32,6 +32,7 @@ namespace Hack
 		std::string                                      button;
 		std::string                                      warn;       // red line (no digipicks ...)
 		int                                              lockAge = -1;  // ms since the target was found (lock-on), -1 none
+		std::string                                      live;          // the running search, bottom left
 		Prompts                                          prompts;
 		Effects                                          fx;
 	};
@@ -44,6 +45,7 @@ namespace Hack
 		std::vector<std::string> lines;  // a short list under the text
 		bool        scanning = false;     // the running search: a radar sweep in the mark
 		int         lockAge = -1;         // ms since a blocked target was found
+		std::string live, scanLabel;      // the running search: the mark bottom left, the status label
 		Prompts     prompts;
 		Effects     fx;
 	};

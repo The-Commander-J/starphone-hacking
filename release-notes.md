@@ -1,5 +1,13 @@
 StarPhone Hacking („Override“): Hacking-Minispiel für Schlösser, als App für StarPhone Pro Max.
 
+Neu in 0.3.0:
+- Neues Minispiel „Leitungsnetz“ für Türen: Leitungsteile drehen, bis der Strom alle Knoten erreicht; ab Stufe Experte zwei Knoten
+- Spiele je Objekt: Türen Leitungsnetz, Terminals Speicher-Dump, Container Code-Raster; alle drei im Testmenü
+- Hackstart: nach dem Verbindungsfenster baut sich die Oberfläche auf, je Spiel anders (Raster Zeile für Zeile, Speicher-Dump Zeile für Zeile getippt, Leitungen als Welle)
+- Scan: großes Radar mit Sweep, Puls und Echos, laufende Statusleiste, Scanstrahl über dem Bild, „Live-Scan aktiv“ auch bei erfasstem Ziel
+- Glitches und Scanlines erst ab Hackstart
+- Zurück (Trennen) geht auch während des Aufbaus
+
 Neu in 0.2.0:
 - Neues Minispiel „Speicher-Dump“ für Terminals: Passwort unter gleich langen Wörtern finden, falsche Wörter zeigen die Treffer an der richtigen Stelle, Klammerpaare löschen Attrappen oder füllen Versuche auf
 - Animationen: Eingaben tippen sich ins Protokoll, gelöschte Wörter zerfallen, verlorene Versuche blinken rot
