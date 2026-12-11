@@ -1,0 +1,109 @@
+# StarPhone Hacking („Override“)
+
+Ein Hacking-Minispiel als App für die Starfield-Mod [StarPhone Pro Max](https://www.nexusmods.com/starfield/mods/18959).
+Schau auf eine verschlossene Tür, einen Container oder ein Terminal, öffne **Override** auf dem Handy und knacke das
+Schloss im Minispiel. Der Digipick des Spiels bleibt daneben ganz normal nutzbar.
+
+Die App ist ein eigenes SFSE-Plugin (`StarPhoneHacking.dll`). Sie nutzt die App-Schnittstelle des Handys
+([`include/StarPhoneAPI.h`](include/StarPhoneAPI.h), aus dem [Repo der Mod](https://github.com/Stevenzsc/starfield-phone)
+übernommen).
+
+> **Testversion 0.1.0.** Zielerkennung und Aufschließen sind im Spiel noch nicht erprobt. Bitte mit einem Spielstand
+> testen, den du nicht brauchst, und `StarPhoneHacking.log` mitschicken.
+
+## Voraussetzungen
+
+- Starfield mit [SFSE](https://www.nexusmods.com/starfield/mods/106)
+- StarPhone Pro Max (mit ihren eigenen Voraussetzungen)
+
+## Installation
+
+ZIP aus den Releases (oder dem Build-Artefakt) in den Starfield-Ordner entpacken oder mit MO2 / Vortex als Mod
+installieren:
+
+```
+Data\SFSE\Plugins\StarPhoneHacking.dll
+```
+
+## So geht's
+
+1. Vor ein verschlossenes Objekt stellen und darauf schauen (bis ca. 4,5 m).
+2. Handy raus, **Override** öffnen. Die App zeigt das Ziel, die Schlossstufe und was der Versuch kostet.
+3. **Enter** startet den Hack.
+
+**Code-Raster:** Hole Codes in den Puffer, abwechselnd aus der aktiven Zeile und Spalte. Der erste Code kommt aus der
+obersten Zeile, danach bestimmt jeder Code, wo du als Nächstes wählst. Bilde im Puffer die Sequenzen (sie dürfen sich
+überlappen):
+
+| Sequenz | Wirkung |
+|---|---|
+| Schloss öffnen (Pflicht) | Das Objekt wird entsperrt |
+| Digipick behalten (Bonus) | Der Versuch kostet keinen Digipick |
+
+Die erste und die zweite Sequenz sind immer zusammen erreichbar. Je höher die Schlossstufe, desto größer das Raster,
+länger die Sequenzen und kürzer die Zeit.
+
+| Ansicht | Tasten |
+|---|---|
+| Ziel | Enter startet, ↑ sucht neu, ↓ Einstellungen, Zurück verlässt die App |
+| Spiel | ← → bzw. ↑ ↓ wählen in der aktiven Zeile / Spalte, Enter übernimmt, Zurück trennt (mit Rückfrage) |
+| Ergebnis | Enter sucht neu |
+
+Steckst du das Handy weg, pausiert der Hack.
+
+**Nicht hackbar** sind Schlösser, die einen Schlüssel brauchen, „unzugänglich“ sind oder von einem Terminal gesteuert
+werden. So bleiben Quests unberührt.
+
+**Einstellungen** (in der App mit ↓ oder unter *Einstellungen > App-Einstellungen*): Effekte (Scanlines, Glitches),
+Zeitlimit, Digipicks verbrauchen, Sprache.
+
+## Grenzen (0.1.0)
+
+- Die Sicherheits-Fertigkeit wird noch nicht geprüft: Jede Stufe bis Meister ist hackbar, nur schwieriger.
+- Kein Einbruch, keine EP: Das Aufschließen über die App meldet keine Straftat und gibt keine Erfahrung.
+- Der Digipick wird über das Handy genommen (*take_item*). Das Handy fragt beim ersten Mal nach der Erlaubnis.
+- Alle Objektarten nutzen das Code-Raster. Je Art ein eigenes Minispiel ist vorbereitet (`MakeMiniGame` in
+  `src/core/codegrid_game.cpp`).
+
+## Wie es im Spiel funktioniert
+
+- **Ziel:** die verschlossenen Referenzen der aktuellen Zelle; gewählt wird die, die am nächsten an der Blickrichtung
+  liegt. Ob das Spiel in Metern oder in alten Bethesda-Einheiten rechnet, erkennt die App beim ersten Treffer.
+- **Schloss:** aus den Zusatzdaten der Referenz (`ExtraLock`), Art aus dem Basisobjekt (Tür, Container, Terminal).
+- **Aufschließen:** über die Skriptfunktion des Spiels `ObjectReference.Lock(false)` (damit es im Spielstand bleibt),
+  dazu wird das Schloss sofort freigegeben.
+
+## Bauen (Windows)
+
+Benötigt: Visual Studio 2022 (C++-Workload) und [xmake](https://xmake.io) 3.0 oder neuer.
+
+```
+git clone --recursive https://github.com/The-Commander-J/starphone-hacking
+cd starphone-hacking
+xmake config -y --mode=releasedbg --toolchain=msvc
+xmake build StarPhoneHacking
+```
+
+Tests (ohne Spiel; schreiben Bilder aller Ansichten in den Ordner):
+
+```
+xmake build HackTest
+xmake run HackTest %TEMP%\hack-scratch
+```
+
+## Aufbau
+
+```
+include/StarPhoneAPI.h     Schnittstelle des Handys (Version 1)
+src/plugin.cpp             SFSE-Plugin: API, App registrieren, Spielstände
+src/game.*                 Ziel finden und aufschließen (CommonLibSF)
+src/core/                  ohne Spiel- und Windows-Header, daher testbar:
+  target.h                 Ziel, Schlossstufen, Schnittstelle zum Spiel
+  minigame.h               Schnittstelle der Minispiele, welches Spiel für welche Objektart
+  codegrid.*               Regeln des Code-Rasters
+  codegrid_game.cpp        Code-Raster als Minispiel mit Zeichnung
+  style.* / draw.*         Look (Panels, Schrägen, Scanlines, Glitches) und Ansichten
+  canvas.* / util.*        Zeichnen mit den Schriften des Handys, Helfer (aus StarPhone Notes)
+  app.*                    die App: Ansichten, Tasten, Digipicks, Einstellungen
+test/hack_test.cpp         Tests mit simuliertem Handy und Spiel
+```

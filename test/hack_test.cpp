@@ -1,0 +1,346 @@
+// Tests for the hacking core: the code grid's rules and the app driven through a fake phone and a fake game.
+//
+//   HackTest <scratch folder> [font file]
+//
+// Pictures of every view are written to the scratch folder (hack_*.png). Exit code 0 = all passed.
+
+#include "core/app.h"
+#include "core/codegrid.h"
+#include "core/util.h"
+
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#if __has_include(<stb_image_write.h>)
+#	include <stb_image_write.h>
+#else
+#	include <stb/stb_image_write.h>
+#endif
+
+#include <cstdio>
+#include <filesystem>
+#include <map>
+#include <string>
+
+using namespace Hack;
+
+namespace
+{
+	int g_failed = 0, g_checks = 0;
+
+#define CHECK(cond)                                                       \
+	do {                                                                  \
+		++g_checks;                                                       \
+		if (!(cond)) {                                                    \
+			++g_failed;                                                   \
+			std::printf("FAILED %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+		}                                                                 \
+	} while (0)
+
+	std::filesystem::path g_scratch;
+
+	void Save(const Image& im, const std::string& name)
+	{
+		if (im.Empty()) return;
+		const auto p = Utf8(g_scratch / ("hack_" + name + ".png"));
+		stbi_write_png(p.c_str(), im.w, im.h, 4, im.rgba.data(), im.w * 4);
+	}
+
+	struct FakeHost : Host
+	{
+		std::string                        page, dialogTag, lastSound, lastAction, lastArgs, fetched;
+		std::map<std::string, std::string> store[2];
+		std::map<std::string, uint32_t>    timers;
+		int64_t                            now = 100000;
+		int                                w = 636, h = 566;
+		Image                              screen;
+		int                                images = 0;
+		bool                               german = true;
+
+		void SetPage(const std::string& a_json) override { page = a_json; }
+		void SetImage(const std::string& a_name, const Image* a_image) override
+		{
+			if (a_name == "screen" && a_image) screen = *a_image, ++images;
+		}
+		bool StoreGet(int s, const std::string& k, std::string& v) override
+		{
+			const auto it = store[s].find(k);
+			if (it == store[s].end()) return false;
+			v = it->second;
+			return true;
+		}
+		bool StoreSet(int s, const std::string& k, const std::string* v) override
+		{
+			if (v) store[s][k] = *v;
+			else store[s].erase(k);
+			return true;
+		}
+		void SetTimer(const std::string& t, uint32_t ms, bool) override { timers[t] = ms; }
+		void Dialog(const std::string& t, const std::string&, const std::string&, const std::string&, const std::string&) override { dialogTag = t; }
+		void Sound(const std::string& n) override { lastSound = n; }
+		void Vibrate(float, float) override {}
+		bool PreferGerman() override { return german; }
+		int64_t Millis() override { return now; }
+		void Post(Job j) override
+		{
+			if (auto then = j()) then();
+		}
+		void Log(const std::string& t) override { std::printf("  log: %s\n", t.c_str()); }
+		void CanvasSize(int& a_w, int& a_h) override { a_w = w, a_h = h; }
+		bool Fetch(const std::string& k, const std::string&) override
+		{
+			fetched = k;
+			return true;
+		}
+		int Action(const std::string& a, const std::string& args, const std::string&) override
+		{
+			lastAction = a, lastArgs = args;
+			return 0;
+		}
+	};
+
+	struct FakeGame : Game
+	{
+		Target   target;
+		bool     locked = true;
+		uint32_t unlockedId = 0;
+		bool FindTarget(Target& t) override
+		{
+			t = target;
+			return target.found;
+		}
+		bool Unlock(uint32_t id, std::string& why) override
+		{
+			if (id != target.formId) {
+				why = "gone";
+				return false;
+			}
+			locked = false;
+			unlockedId = id;
+			return true;
+		}
+	};
+
+	// moves the cursor to a cell and takes it
+	bool PickCell(CodeGrid& g, CodeGrid::Cell cell)
+	{
+		for (int i = 0; i < g.Size() && (g.Cursor().r != cell.r || g.Cursor().c != cell.c); ++i) g.Move(1);
+		if (g.Cursor().r != cell.r || g.Cursor().c != cell.c) return false;
+		return g.Pick();
+	}
+
+	void TestGrid()
+	{
+		std::printf("grid\n");
+		for (int level = 0; level <= 3; ++level) {
+			for (uint64_t seed = 1; seed <= 300; ++seed) {
+				CodeGrid g;
+				g.Generate(CodeGridFor(level, true), seed * 7919 + uint64_t(level));
+				CHECK(int(g.SolutionPath().size()) == g.BufferMax());
+				CHECK(g.Goals().size() >= 2);
+				CHECK(g.RowMode() && g.Line() == 0);
+				bool ok = true;
+				for (const auto& cell : g.SolutionPath()) {
+					if (g.Over()) break;
+					ok = ok && PickCell(g, cell);
+				}
+				CHECK(ok);
+				CHECK(g.Won());
+				CHECK(g.Goals()[1].state == CodeGrid::GoalState::kDone);
+				CHECK(g.Over());
+			}
+		}
+		// the rules: row, then column of the picked cell, then its row ...
+		CodeGrid g;
+		g.Generate(CodeGridFor(1, true), 42);
+		g.Move(1), g.Move(1);
+		const auto c1 = g.Cursor();
+		CHECK(c1.r == 0 && c1.c == 2);
+		CHECK(g.Pick());
+		CHECK(!g.RowMode() && g.Line() == 2);
+		CHECK(g.Used(0, 2));
+		CHECK(!(g.Cursor().r == 0 && g.Cursor().c == 2));  // the used cell is skipped
+		g.Move(1);
+		const auto c2 = g.Cursor();
+		CHECK(c2.c == 2);
+		CHECK(g.Pick());
+		CHECK(g.RowMode() && g.Line() == c2.r);
+		// time runs out: the game ends, open goals fail
+		CodeGrid t;
+		t.Generate(CodeGridFor(0, true), 5);
+		t.Elapse(t.TimeMs() - 1);
+		CHECK(!t.Over());
+		t.Elapse(5);
+		CHECK(t.Over() && !t.Won());
+		CHECK(t.Goals()[0].state == CodeGrid::GoalState::kFailed);
+		// no time limit
+		CodeGrid n;
+		n.Generate(CodeGridFor(3, false), 9);
+		n.Elapse(10'000'000);
+		CHECK(!n.Over());
+		CHECK(n.Size() == 6);
+	}
+
+	void Key(App& app, int key) { app.OnEvent(Event{ kKeyEvent, "", key, 0, "" }); }
+	void Tick(App& app, FakeHost& host, int ms)
+	{
+		for (int t = 0; t < ms; t += 80) {
+			host.now += 80;
+			app.OnEvent(Event{ kTimer, "fx", 0, 0, "" });
+		}
+	}
+
+	void TestApp()
+	{
+		std::printf("app\n");
+		FakeHost host;
+		FakeGame game;
+		App      app(host, game);
+		app.Start();
+
+		// nothing in sight
+		app.OnEvent(Event{ kOpen, "", 0, 0, "" });
+		CHECK(app.CurrentView() == App::View::kNoTarget);
+		CHECK(host.page.find("mem:screen") != std::string::npos);
+		Tick(app, host, 200);
+		Save(host.screen, "1_no_target");
+
+		// a door that needs a key
+		game.target = { true, 0x0012ABCD, "Tresortür · Brücke", Kind::kDoor, kRequiresKey, 2.1f };
+		Key(app, kEnter);
+		CHECK(app.CurrentView() == App::View::kBlocked);
+		Save(host.screen, "2_blocked");
+		Key(app, kEnter);  // scan again: still blocked; Enter does not start anything
+		CHECK(app.CurrentView() == App::View::kBlocked);
+
+		// a locked terminal at advanced level, three digipicks
+		game.target = { true, 0x0004F2A1, "Labor-Terminal", Kind::kTerminal, kAdvanced, 2.4f };
+		Key(app, kUp);
+		CHECK(app.CurrentView() == App::View::kTarget);
+		CHECK(host.fetched == "inventory:MISC");
+		app.OnEvent(Event{ kFetch, "picks", 0, 1, R"([{"id":"0000000A","name":"Digipick","type":"MISC","count":3},{"id":"00012345","name":"Klemmbrett","type":"MISC","count":1}])" });
+		CHECK(app.Digipicks() == 3);
+		Tick(app, host, 400);
+		Save(host.screen, "3_target");
+
+		// start: the intro, keys wait for it
+		Key(app, kEnter);
+		CHECK(app.CurrentView() == App::View::kPlay);
+		CHECK(host.timers["fx"] == 80);
+		Tick(app, host, 320);
+		Save(host.screen, "4_intro");
+		Tick(app, host, 800);
+		Save(host.screen, "5_play");
+		// two picks along the winning path, then a picture
+		auto keys = app.Mini()->WinningKeys();
+		std::size_t k = 0, enters = 0;
+		while (k < keys.size() && enters < 2) {
+			if (keys[k] == kEnter) ++enters;
+			Key(app, keys[k++]);
+		}
+		Tick(app, host, 1700);  // past the burst after the pick, on to a glitch moment
+		Save(host.screen, "6_play_picks");
+		host.now += 60;
+		Tick(app, host, 80);
+		Save(host.screen, "6b_play_glitch");
+		while (k < keys.size() && app.CurrentView() == App::View::kPlay) Key(app, keys[k++]);
+		CHECK(app.CurrentView() == App::View::kResult);
+		CHECK(game.unlockedId == 0x0004F2A1);
+		CHECK(app.Unlocked());
+		CHECK(host.lastAction.empty());  // the bonus keeps the digipick
+		Tick(app, host, 300);
+		Save(host.screen, "7_result_won");
+
+		// a lost round: disconnect at once, the digipick is used
+		Key(app, kEnter);
+		CHECK(app.CurrentView() == App::View::kTarget);
+		Key(app, kEnter);
+		Tick(app, host, 1000);
+		Key(app, kBack);
+		CHECK(host.dialogTag == "disconnect");
+		app.OnEvent(Event{ kDialog, "disconnect", 0, 0, "" });
+		CHECK(app.CurrentView() == App::View::kResult);
+		CHECK(host.lastAction == "take_item");
+		CHECK(host.lastArgs.find("0000000A") != std::string::npos);
+		CHECK(app.Digipicks() == 2);
+		Tick(app, host, 300);
+		Save(host.screen, "8_result_lost");
+
+		// time runs out
+		Key(app, kEnter);
+		Key(app, kEnter);
+		Tick(app, host, 1000);
+		Tick(app, host, 61000);
+		CHECK(app.CurrentView() == App::View::kResult);
+		CHECK(!app.Unlocked());
+
+		// no digipicks: Enter does not start
+		Key(app, kEnter);
+		app.OnEvent(Event{ kFetch, "picks", 0, 1, R"([{"id":"00012345","name":"Klemmbrett","type":"MISC","count":1}])" });
+		CHECK(app.Digipicks() == 0);
+		Key(app, kEnter);
+		CHECK(app.CurrentView() == App::View::kTarget);
+		Save(host.screen, "9_no_picks");
+
+		// settings: effects off, English, no time limit
+		Key(app, kDown);
+		CHECK(app.CurrentView() == App::View::kSettings);
+		CHECK(host.page.find("fx:{on}") != std::string::npos);
+		app.OnEvent(Event{ kLink, "fx:0", 0, 0, "" });
+		app.OnEvent(Event{ kLink, "lang:2", 0, 0, "" });
+		app.OnEvent(Event{ kLink, "time:0", 0, 0, "" });
+		app.OnEvent(Event{ kLink, "picks:0", 0, 0, "" });
+		CHECK(!app.Options().effects && app.Options().language == 2);
+		CHECK(host.store[kGlobal]["fx"] == "0");
+		app.OnEvent(Event{ kLink, "settings-back", 0, 0, "" });
+		CHECK(app.CurrentView() == App::View::kTarget);
+		CHECK(host.timers["fx"] == 0);  // no effects: no animation on the target screen
+		Save(host.screen, "10_target_en_nofx");
+		Key(app, kEnter);
+		CHECK(host.timers["fx"] == 250);
+		Tick(app, host, 1500);
+		Save(host.screen, "11_play_en_nofx");
+
+		// other canvas sizes
+		app.OnEvent(Event{ kLink, "fx:1", 0, 0, "" });
+		app.OnEvent(Event{ kLink, "lang:1", 0, 0, "" });
+		app.OnEvent(Event{ kLink, "settings-back", 0, 0, "" });
+		game.target = { true, 0x000A0B0C, "Waffenkiste", Kind::kContainer, kMaster, 1.6f };
+		app.OnEvent(Event{ kLink, "picks:1", 0, 0, "" });
+		app.OnEvent(Event{ kLink, "settings-back", 0, 0, "" });
+		app.OnEvent(Event{ kFetch, "picks", 0, 1, R"([{"id":"A","name":"Digipick","count":5}])" });
+		Key(app, kEnter);
+		Tick(app, host, 1200);
+		host.w = 1332, host.h = 990;
+		app.Redraw();
+		Save(host.screen, "12_play_master_1332x990");
+		host.w = 756, host.h = 1240;
+		app.Redraw();
+		Save(host.screen, "13_play_master_portrait");
+		host.w = 636, host.h = 566;
+		app.Redraw();
+		Save(host.screen, "14_play_master");
+		// putting the phone away pauses the game
+		app.OnEvent(Event{ kClose, "", 0, 0, "" });
+		CHECK(host.timers["fx"] == 0);
+		const int left = app.Mini()->TimeLeftMs();
+		host.now += 30000;
+		app.OnEvent(Event{ kOpen, "", 0, 0, "" });
+		CHECK(app.CurrentView() == App::View::kPlay);
+		Tick(app, host, 1200);
+		CHECK(app.Mini()->TimeLeftMs() > left - 1000);
+	}
+}
+
+int main(int argc, char** argv)
+{
+	if (argc < 2) {
+		std::printf("HackTest <scratch folder> [font file]\n");
+		return 2;
+	}
+	g_scratch = std::filesystem::path(argv[1]);
+	std::filesystem::create_directories(g_scratch);
+	if (argc > 2) SetFontSearch({ argv[2] });
+	TestGrid();
+	TestApp();
+	std::printf("%d of %d checks failed\n", g_failed, g_checks);
+	return g_failed ? 1 : 0;
+}

@@ -1,0 +1,84 @@
+// The app's screens as pictures: the target, messages, the running game (the mini game paints its part) and the
+// result. Each scene is a copy of what to show, drawn on the worker thread.
+#pragma once
+
+#include "core/image.h"
+#include "core/minigame.h"
+#include "core/style.h"
+
+#include <string>
+#include <vector>
+
+namespace Hack
+{
+	struct HeadInfo
+	{
+		std::string micro1, micro2, target, chip;
+		Rgb         chipCol = kGold;
+	};
+
+	struct Effects
+	{
+		int   tMs = 0;       // time since the screen came up (animations)
+		float strength = 1;  // 0 = no effects
+	};
+
+	struct TargetScene
+	{
+		HeadInfo                                         head;
+		std::string                                      panelTitle, panelRight;
+		std::string                                      name, sub;  // the target card
+		std::vector<std::pair<std::string, std::string>> rows;       // label, value
+		std::string                                      button;
+		std::string                                      warn;       // red line (no digipicks ...)
+		Prompts                                          prompts;
+		Effects                                          fx;
+	};
+
+	struct MessageScene
+	{
+		HeadInfo    head;
+		std::string panelTitle, title, text;
+		bool        bad = false;
+		std::vector<std::string> lines;  // a short list under the text
+		Prompts     prompts;
+		Effects     fx;
+	};
+
+	struct PlayScene
+	{
+		HeadInfo           head;
+		MiniGame::Painter  paint;
+		Prompts            prompts;
+		Effects            fx;
+		int                burstAge = -1;  // ms since the last pick (a short glitch), -1 none
+		std::string        introTitle, introSub;
+		bool               intro = true;
+	};
+
+	struct ResultScene
+	{
+		HeadInfo                 head;
+		bool                     won = false;
+		std::string              panelTitle, panelRight, title, sub;
+		std::vector<GoalInfo>    goals;
+		std::vector<std::string> goalStates;  // the text on the right of each goal
+		std::vector<std::string> buffer;
+		int                      bufferMax = 0;
+		std::string              bufferLabel;
+		Prompts                  prompts;
+		Effects                  fx;
+	};
+
+	Image DrawTarget(const TargetScene& a_s, int a_w, int a_h);
+	Image DrawMessage(const MessageScene& a_s, int a_w, int a_h);
+	Image DrawPlay(const PlayScene& a_s, int a_w, int a_h);
+	Image DrawResult(const ResultScene& a_s, int a_w, int a_h);
+
+	namespace Draw
+	{
+		// one goal row: number strip, label, state, codes (matched ones bright, the next one framed when a_showNext)
+		void GoalRow(Canvas& c, const Layout& L, float x, float y, float w, int a_number, const GoalInfo& a_goal,
+			const std::string& a_stateText, bool a_showNext);
+	}
+}

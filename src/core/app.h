@@ -1,0 +1,137 @@
+// The hacking app: finds the locked object the player looks at, starts the mini game for its kind, and opens the
+// lock when the game is won. It talks to the phone only through Host and to the game only through Game, so the tests
+// can drive it without either.
+//
+// Threads: every App function runs under the caller's lock (the plugin holds one mutex for events). Pictures are
+// drawn on the worker (Host::Post); the newest picture wins.
+#pragma once
+
+#include "core/draw.h"
+#include "core/minigame.h"
+#include "core/target.h"
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+
+namespace Hack
+{
+	inline constexpr const char* kAppId = "commanderj.hacking";
+	inline constexpr const char* kVersion = "0.1.0";
+
+	// the phone's event numbers (StarPhoneAPI.h)
+	enum EventType { kOpen = 1, kClose = 2, kLink = 3, kKeyEvent = 4, kLanguage = 5, kPhone = 6, kText = 7, kDialog = 8, kTimer = 9, kFetch = 10, kAction = 11 };
+	enum Scope { kGlobal = 0, kCharacter = 1 };
+
+	struct Event
+	{
+		int         type = 0;
+		std::string target;
+		int         key = 0;
+		int         value = 0;
+		std::string text;
+	};
+
+	using Job = std::function<std::function<void()>()>;
+
+	class Host
+	{
+	public:
+		virtual ~Host() = default;
+		virtual void    SetPage(const std::string& a_json) = 0;
+		virtual void    SetImage(const std::string& a_name, const Image* a_image) = 0;  // any thread
+		virtual bool    StoreGet(int a_scope, const std::string& a_key, std::string& a_value) = 0;
+		virtual bool    StoreSet(int a_scope, const std::string& a_key, const std::string* a_value) = 0;
+		virtual void    SetTimer(const std::string& a_tag, uint32_t a_ms, bool a_repeat) = 0;  // 0 ms stops it
+		virtual void    Dialog(const std::string& a_tag, const std::string& a_title, const std::string& a_text, const std::string& a_button0,
+			   const std::string& a_button1) = 0;
+		virtual void    Sound(const std::string& a_name) = 0;
+		virtual void    Vibrate(float a_strength, float a_seconds) = 0;
+		virtual bool    PreferGerman() = 0;
+		virtual int64_t Millis() = 0;  // a steady clock in milliseconds
+		virtual void    Post(Job a_job) = 0;
+		virtual void    Log(const std::string& a_text) = 0;
+		virtual void    CanvasSize(int& a_w, int& a_h) = 0;
+		virtual bool    Fetch(const std::string& a_key, const std::string& a_tag) = 0;
+		// 0 started, -1 unknown, -2 not allowed
+		virtual int     Action(const std::string& a_action, const std::string& a_args, const std::string& a_tag) = 0;
+	};
+
+	struct Settings
+	{
+		bool effects = true;    // scanlines and glitches (redraws the picture several times a second)
+		bool timeLimit = true;
+		bool digipicks = true;  // a try costs a digipick (kept with the bonus)
+		int  language = 0;      // 0 automatic, 1 German, 2 English
+	};
+
+	class App
+	{
+	public:
+		App(Host& a_host, Hack::Game& a_game);
+		~App();
+
+		void Start();
+		int  OnEvent(const Event& a_ev);  // the return value of key events: 1 = used
+		void OnGameLoad();
+
+		// for the tests
+		enum class View { kTarget, kNoTarget, kBlocked, kPlay, kResult, kSettings };
+		View              CurrentView() const { return m_view; }
+		const Target&     CurrentTarget() const { return m_target; }
+		MiniGame*         Mini() const { return m_mini.get(); }
+		const Settings&   Options() const { return m_set; }
+		bool              Unlocked() const { return m_unlocked; }
+		int               Digipicks() const { return m_picks; }
+		void              Redraw();
+
+	private:
+		bool        German() const;
+		std::string T(const char* a_de, const char* a_en) const { return German() ? a_de : a_en; }
+		std::string LevelName(int a_level) const;
+		Rgb         LevelColor(int a_level) const;
+		std::string KindName(Kind a_kind) const;
+		std::string BackKey() const { return T("Rücktaste", "Backspace"); }
+		int         Clock() const;  // ms since the current screen came up
+		HeadInfo    Head() const;
+
+		void Scan();
+		void StartGame();
+		void Finish();
+		void TakeDigipick();
+		void Show();
+		void ShowSettings();
+		void Ticks();
+		void Tick();
+		int  Key(int a_key);
+		void LoadSettings();
+		void SaveSettings();
+		void FetchPicks();
+		void ReadPicks(bool a_ok, const std::string& a_json);
+
+		Host&                     m_host;
+		Hack::Game&               m_gameIf;
+		Settings                  m_set;
+		View                      m_view = View::kNoTarget;
+		Target                    m_target;
+		std::unique_ptr<MiniGame> m_mini;
+		bool                      m_shown = false;
+		bool                      m_canvasPage = false;
+		int64_t                   m_screenStart = 0;
+		int64_t                   m_lastTick = 0;
+		int                       m_lastSecond = -1;
+		int                       m_tickMs = 0;
+		bool                      m_intro = false;
+		int                       m_picks = -1;  // digipicks carried, -1 not known
+		std::string               m_pickId;
+		bool                      m_won = false, m_unlocked = false, m_keptPick = false, m_tookPick = false;
+		std::string               m_unlockWhy;
+		int                       m_sessionMs = 0;
+
+		std::mutex                m_drawLock;
+		std::function<Image()>    m_nextDraw;
+		bool                      m_drawQueued = false;
+	};
+}
