@@ -61,6 +61,7 @@ namespace Hack
 			case MemDump::LogKind::kGood: return kMainLight;
 			case MemDump::LogKind::kInput: return kWordInk;
 			case MemDump::LogKind::kHint: return kHint;
+			case MemDump::LogKind::kMiss: return kAlarm;
 			default: return Rgb{ 160, 118, 184 };
 			}
 		}
@@ -101,8 +102,9 @@ namespace Hack
 			for (std::size_t i = d.Guesses().size() > 3 ? d.Guesses().size() - 3 : 0; i < d.Guesses().size(); ++i) {
 				const float tw = Draw::TextW(c, L, d.Guesses()[i], 10) + 10;
 				if (gx + tw > 604) break;
-				c.Frame(L.X(gx), L.Y(90), L.S(tw), L.S(18), 1, Rgb{ 50, 110, 76 });
-				Draw::Text(c, L, gx + 5, 92, d.Guesses()[i], 10, kHint);
+				c.Frame(L.X(gx), L.Y(90), L.S(tw), L.S(18), 1, d.Guesses()[i][0] == '0' ? Rgb{ 120, 40, 70 } : Rgb{ 50, 110, 76 });
+				const bool none = d.Guesses()[i][0] == '0';
+				Draw::Text(c, L, gx + 5, 92, d.Guesses()[i], 10, none ? kAlarm : kHint);
 				gx += tw + 4;
 			}
 

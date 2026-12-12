@@ -246,7 +246,7 @@ namespace Hack
 			--m_attempts;
 			++m_wrong;
 			Add(m_de ? "> ABGEWIESEN" : "> REJECTED", LogKind::kBad);
-			Add(std::string("> ") + buf + (m_de ? " KORREKT" : " CORRECT"), LogKind::kHint);
+			Add(std::string("> ") + buf + (m_de ? " AN DER STELLE" : " IN PLACE"), w.likeness > 0 ? LogKind::kHint : LogKind::kMiss);
 			if (m_attempts <= 0) {
 				m_over = true;
 				Add(m_de ? "> SPERRE AKTIV" : "> LOCKED OUT", LogKind::kBad);

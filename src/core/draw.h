@@ -59,7 +59,8 @@ namespace Hack
 		int                burstAge = -1;  // ms since the last pick (a short glitch), -1 none
 		std::string        introTitle, introSub;
 		bool               intro = true;
-		int                breachAge = -1;  // ms since the security system fought back (a lost game), -1 none
+		int                breachAge = -1;  // ms since the game ended (the outro), -1 none
+		bool               breachWon = false;  // the outro of a won game (the way through) or a lost one (the defence)
 		std::string        breachTitle, breachSub;
 	};
 

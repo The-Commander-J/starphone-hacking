@@ -171,10 +171,7 @@ namespace Hack
 		m_rowMode = !m_rowMode;
 		UpdateGoals();
 		CheckOver();
-		if (!m_over) {
-			const Cell now = Cursor();
-			if (Used(now.r, now.c)) Move(1);
-		}
+		// the cursor stays on the picked cell; the next arrow moves along the new line
 		return true;
 	}
 

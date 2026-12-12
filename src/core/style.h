@@ -100,6 +100,9 @@ namespace Hack
 		// the security system fights back: red, glitches that grow, a warning, then the picture collapses (kBreachMs)
 		inline constexpr int kBreachMs = 1900;
 		void Breach(Canvas& c, const Layout& L, int a_age, const std::string& a_title, const std::string& a_sub);
+		// the way through: a flash, a sweep that frees the screen, rings, the lock opening, then a fade (kUnlockMs)
+		inline constexpr int kUnlockMs = 1800;
+		void Breakthrough(Canvas& c, const Layout& L, int a_age, const std::string& a_title, const std::string& a_sub);
 		// the picture under the game (background and header), for Reveal; nullptr: plain background colour (this thread)
 		void SetRevealBase(const Image* a_base);
 		// hides what is not built yet: the part of a box after a_part (0..1), with a bright edge where it grows;

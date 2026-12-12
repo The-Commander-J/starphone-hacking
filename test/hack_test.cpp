@@ -169,7 +169,8 @@ namespace
 		CHECK(g.Pick());
 		CHECK(!g.RowMode() && g.Line() == 2);
 		CHECK(g.Used(0, 2));
-		CHECK(!(g.Cursor().r == 0 && g.Cursor().c == 2));  // the used cell is skipped
+		CHECK(g.Cursor().r == 0 && g.Cursor().c == 2);  // the cursor stays on the picked cell
+		CHECK(!g.Pick());                                // which cannot be taken twice
 		g.Move(1);
 		const auto c2 = g.Cursor();
 		CHECK(c2.c == 2);
@@ -204,6 +205,19 @@ namespace
 			host.now += 80;
 			app.OnEvent(Event{ kTimer, "fx", 0, 0, "" });
 		}
+	}
+
+	// a won game first shows the way through, then the summary
+	void Settle(App& app, FakeHost& host, const char* a_shot = nullptr)
+	{
+		CHECK(app.CurrentView() == App::View::kOutro);
+		if (a_shot) {
+			Tick(app, host, 160);
+			Save(host.screen, std::string(a_shot) + "a");
+			Tick(app, host, 560);
+			Save(host.screen, std::string(a_shot) + "b");
+		}
+		for (int i = 0; i < 40 && app.CurrentView() == App::View::kOutro; ++i) Tick(app, host, 80);
 	}
 
 	void TestApp()
@@ -277,6 +291,7 @@ namespace
 		Tick(app, host, 80);
 		Save(host.screen, "6b_play_glitch");
 		while (k < keys.size() && app.CurrentView() == App::View::kPlay) Key(app, keys[k++]);
+		Settle(app, host, "6c_unlock");
 		CHECK(app.CurrentView() == App::View::kResult);
 		CHECK(game.unlockedId == 0x0004F2A1);
 		CHECK(app.Unlocked());
@@ -305,9 +320,9 @@ namespace
 		Tick(app, host, 1000);
 		while (app.CurrentView() == App::View::kPlay && host.now < 400000) Tick(app, host, 80);
 		// the security system fights back, then the summary
-		CHECK(app.CurrentView() == App::View::kBreach);
+		CHECK(app.CurrentView() == App::View::kOutro);
 		Key(app, kEnter);  // keys wait
-		CHECK(app.CurrentView() == App::View::kBreach);
+		CHECK(app.CurrentView() == App::View::kOutro);
 		Tick(app, host, 240);
 		Save(host.screen, "8a_breach_alarm");
 		Tick(app, host, 560);
@@ -552,6 +567,7 @@ namespace
 		Save(host.screen, "24_dump_after");
 		if (app.CurrentView() == App::View::kPlay)
 			for (int k : app.Mini()->WinningKeys()) Key(app, k);
+		Settle(app, host);
 		CHECK(app.CurrentView() == App::View::kResult);
 		CHECK(app.Unlocked() && game.unlockedId == 0);
 		CHECK(host.lastAction.empty());
@@ -572,6 +588,7 @@ namespace
 		for (int k : app.Mini()->WinningKeys()) Key(app, k);
 		Tick(app, host, 2200);
 		for (int k : app.Mini()->WinningKeys()) Key(app, k);
+		Settle(app, host);
 		CHECK(app.CurrentView() == App::View::kResult && game.unlockedId == 0x00051A2B);
 
 		// the conduit grid from the test menu (doors)
@@ -600,6 +617,7 @@ namespace
 			Save(host.screen, "34_pipes_half");
 			for (int k : app.Mini()->WinningKeys()) Key(app, k);
 		}
+		Settle(app, host);
 		CHECK(app.CurrentView() == App::View::kResult && app.Unlocked());
 		Tick(app, host, 300);
 		Save(host.screen, "35_pipes_result");

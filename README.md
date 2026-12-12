@@ -8,7 +8,7 @@ Die App ist ein eigenes SFSE-Plugin (`StarPhoneHacking.dll`). Sie nutzt die App-
 ([`include/StarPhoneAPI.h`](include/StarPhoneAPI.h), aus dem [Repo der Mod](https://github.com/Stevenzsc/starfield-phone)
 übernommen).
 
-> **Testversion 0.4.0.** Zielerkennung und Aufschließen sind im Spiel noch nicht erprobt. Bitte mit einem Spielstand
+> **Testversion 0.5.0.** Zielerkennung und Aufschließen sind im Spiel noch nicht erprobt. Bitte mit einem Spielstand
 > testen, den du nicht brauchst, und `StarPhoneHacking.log` mitschicken.
 
 ## Voraussetzungen
@@ -44,7 +44,7 @@ Die erste und die zweite Sequenz sind immer zusammen erreichbar. Je höher die S
 länger die Sequenzen und kürzer die Zeit.
 
 **Speicher-Dump (Terminals):** Im Speicherauszug stecken mehrere Wörter gleicher Länge, eines davon ist das Passwort.
-Ein falsches Wort kostet einen Versuch und zeigt, wie viele Buchstaben an der richtigen Stelle stehen (z. B. 3/7).
+Ein falsches Wort kostet einen Versuch und zeigt, wie viele Buchstaben an derselben Stelle stehen wie im Passwort (z. B. 3/7). Buchstaben, die nur irgendwo im Passwort vorkommen, zählen nicht.
 Ein Klammerpaar in einer Zeile, etwa `[..]` oder `<..>`, löscht ein falsches Wort oder füllt die Versuche wieder auf.
 Vier Versuche; mit höchstens zwei Fehlern bleibt der Digipick erhalten.
 

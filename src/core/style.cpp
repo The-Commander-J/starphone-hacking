@@ -451,5 +451,59 @@ namespace Hack
 				}
 			}
 		}
+	
+		void Breakthrough(Canvas& c, const Layout& L, int a, const std::string& a_title, const std::string& a_sub)
+		{
+			if (a < 0) return;
+			const int bottom = L.promptTop;
+			// the flash
+			if (a < 260) c.Fill(0, 0, c.W(), bottom, kWhite, 0.45f * (1.0f - float(a) / 260.0f));
+			// the sweep: above it the screen is free (lighter), at it a bright edge
+			const float sp = std::min(1.0f, float(a) / 650.0f);
+			const int   sy = int(float(bottom) * sp);
+			c.Fill(0, 0, c.W(), sy, kMainLight, 0.07f);
+			if (sp < 1.0f) {
+				for (int k = 0; k < L.S(30); ++k) c.Fill(0, sy - k, c.W(), 1, kMainLight, 0.22f * (1.0f - float(k) / float(L.S(30))));
+				c.Fill(0, sy - L.S(1), c.W(), L.S(2), kWhite, 0.9f);
+			}
+			// rings from the middle
+			const int cx = L.X(318), cy = L.Y(250);
+			for (int i = 0; i < 2; ++i) {
+				const float t = float(a - i * 220) / 900.0f;
+				if (t <= 0 || t >= 1) continue;
+				const int r = int(float(L.S(360)) * t);
+				for (int deg = 0; deg < 360; ++deg) {
+					const float rad = float(deg) * 0.0174533f;
+					const int   x = cx + int(float(r) * std::cos(rad)), y = cy + int(float(r) * std::sin(rad));
+					if (y < bottom) c.Fill(x, y, L.S(2), L.S(2), kMainLight, 0.7f * (1.0f - t));
+				}
+			}
+			// the box with the opening lock
+			if (a >= 180 && a < 1550) {
+				const float in = std::min(1.0f, float(a - 180) / 160.0f);
+				const float bw = 440 * in;
+				Chamfer(c, L, 318 - bw / 2, 190, bw, 120, 14, Rgb{ 22, 12, 36 }, kWhite, 0.95f);
+				if (in >= 1.0f) {
+					c.Fill(L.X(98), L.Y(190), L.S(6), L.S(120), kMainLight);
+					// the lock: body, and a shackle that lifts and swings open
+					const float lift = std::clamp(float(a - 380) / 260.0f, 0.0f, 1.0f);
+					const int   t = std::max(2, L.S(3));
+					c.Frame(L.X(130), L.Y(236), L.S(34), L.S(26), t, kWhite);
+					c.Fill(L.X(145), L.Y(244), L.S(4), L.S(9), kWhite);
+					const float up = 10 * lift;
+					c.Fill(L.X(135), L.Y(218 - up), t, L.S(18 + up * 0.2f), kWhite);         // left leg (out of the body)
+					c.Fill(L.X(135), L.Y(218 - up), L.S(24), t, kWhite);                      // the bow
+					c.Fill(L.X(159) - t, L.Y(218 - up), t, L.S(lift >= 1 ? 6 : 18 - up), kWhite);  // right leg, free once open
+					Spaced(c, L, 188, 214, a_title, 15, 3, kWhite);
+					Spaced(c, L, 188, 244, a_sub, 7.5f, 1, kMainLight);
+					for (int i = 0; i < 10; ++i) {
+						const bool on = a > 420 + i * 70;
+						c.Fill(L.X(188 + float(i) * 32), L.Y(272), L.S(24), L.S(6), on ? kMainLight : kEdgeDim, on ? 1.0f : 0.6f);
+					}
+				}
+			}
+			// the screen lets go: a fade into the summary
+			if (a >= 1450) c.Fill(0, 0, c.W(), bottom, kBg, std::min(1.0f, float(a - 1450) / 350.0f));
+		}
 	}
 }

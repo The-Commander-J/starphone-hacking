@@ -329,7 +329,8 @@ namespace Hack
 		}
 		Draw::Burst(c, L, s.fx.strength > 0 ? s.burstAge : -1);
 		if (connecting) Draw::Intro(c, L, s.fx.tMs, s.introTitle, s.introSub);
-		if (s.breachAge >= 0) Draw::Breach(c, L, s.breachAge, s.breachTitle, s.breachSub);
+		if (s.breachAge >= 0 && s.breachWon) Draw::Breakthrough(c, L, s.breachAge, s.breachTitle, s.breachSub);
+		else if (s.breachAge >= 0) Draw::Breach(c, L, s.breachAge, s.breachTitle, s.breachSub);
 		return Finish(c, L, s.prompts, s.fx, s.breachAge < 0);
 	}
 
