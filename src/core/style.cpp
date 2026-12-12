@@ -17,6 +17,17 @@ namespace Hack
 		L.s = std::min(float(a_w) / 636.0f, float(L.promptTop) / 500.0f);
 		L.ox = (a_w - int(636.0f * L.s)) / 2;
 		L.pf = std::min(L.pf, 20.0f * std::max(L.s, 0.6f));
+		// the phone's status bar over a canvas page (StarPhone Pro Max src/ui.cpp StatusBar, as in SquadLink): the canvas
+		// gets the screen under it, so from our height the screen's height and with it the bar's are found
+		auto bar = [](int a_screenH) {
+			const float H = float(a_screenH);
+			return int(H * 0.018f) + int(std::max(14.0f, H * 0.04f) * 1.45f) + 1;
+		};
+		for (int sh = a_h; sh < a_h * 2 + 64; ++sh)
+			if (sh - bar(sh) >= a_h) {
+				L.top = sh - a_h;
+				break;
+			}
 		return L;
 	}
 
@@ -37,6 +48,10 @@ namespace Hack
 			// a faint grid
 			for (float gx = 0; gx < 636; gx += 32) c.Fill(L.X(gx), 0, 1, c.H(), kWhite, 0.012f);
 			for (float gy = 0; gy < 600; gy += 32) c.Fill(0, L.Y(gy), c.W(), 1, kWhite, 0.012f);
+			// the phone's scan lines (src/os/gfx.cpp FillBackground): every fourth screen row a little lighter, taken at the
+			// screen row, so they meet the phone's own lines under the status bar
+			for (int y = 0; y < c.H(); ++y)
+				if ((y + L.top) % 4 == 0) c.Fill(0, y, c.W(), 1, kInk, 0.025f);
 		}
 
 		void Chamfer(Canvas& c, const Layout& L, float x, float y, float w, float h, float cut, Rgb a_fill, Rgb a_edge, float a_fillAlpha)
@@ -268,9 +283,9 @@ namespace Hack
 		void Scanlines(Canvas& c, const Layout& L, int a_tMs, float a_strength)
 		{
 			if (a_strength <= 0.0f) return;
-			// fine lines (every third row, slowly moving), kept faint
-			const int off = (a_tMs / 140) % 3;
-			for (int y = off; y < c.H(); y += 3) c.Fill(0, y, c.W(), 1, Rgb{ 0, 0, 0 }, 0.07f * a_strength);
+			// the phone's rows again (every fourth screen row), a little stronger once a hack runs
+			for (int y = 0; y < L.promptTop; ++y)
+				if ((y + L.top) % 4 == 0) c.Fill(0, y, c.W(), 1, kInk, 0.02f * a_strength);
 			// a light band that sweeps down every 2.6 s
 			const float band = float(L.S(56));
 			const float pos = float(a_tMs % 2600) / 2600.0f * (float(L.promptTop) + band * 1.5f) - band * 0.5f;
@@ -361,6 +376,79 @@ namespace Hack
 			} else {
 				c.Fill(hx - L.S(6), y0, L.S(6), y1 - y0, kMainLight, 0.18f);
 				c.Fill(hx - L.S(2), y0, L.S(2), y1 - y0, kWhite, 0.85f);
+			}
+		}
+	
+		void RedShift(Canvas& c, float a_amount, int a_y1)
+		{
+			if (a_amount <= 0.0f) return;
+			Image&    im = c.Mut();
+			const int y1 = a_y1 < 0 ? im.h : std::min(a_y1, im.h);
+			for (int y = 0; y < y1; ++y) {
+				uint8_t* p = &im.rgba[std::size_t(y) * std::size_t(im.w) * 4];
+				for (int x = 0; x < im.w; ++x, p += 4) {
+					const float r = p[0], g = p[1], b = p[2];
+					const float k = std::clamp((std::min(r, b) - g) / 60.0f, 0.0f, 1.0f) * a_amount;
+					if (k <= 0.0f) continue;
+					const float g2 = g * (1.0f - 0.3f * k);
+					const float b2 = b - (b - g2) * 0.9f * k;
+					const float r2 = r + (std::max(r, b) - r) * 0.3f * k;
+					p[0] = uint8_t(std::min(255.0f, r2)), p[1] = uint8_t(g2), p[2] = uint8_t(std::max(0.0f, b2));
+				}
+			}
+		}
+
+		void Breach(Canvas& c, const Layout& L, int a, const std::string& a_title, const std::string& a_sub)
+		{
+			if (a < 0) return;
+			const Rgb red{ 255, 60, 90 };
+			RedShift(c, std::min(1.0f, float(a) / 220.0f), L.promptTop);
+			Image& im = c.Mut();
+			// alarm flashes
+			if ((a / 110) % 2 == 0 && a < 1300) c.Fill(0, 0, c.W(), L.promptTop, Rgb{ 200, 20, 50 }, a < 120 ? 0.35f : 0.12f);
+			// slices that grow in number and width
+			const int n = 2 + a / 120;
+			for (int i = 0; i < n && a < 1500; ++i) {
+				const uint32_t h = uint32_t((a / 70) * 7919 + i * 104729) * 2654435761u;
+				const int      y0 = int(h % uint32_t(std::max(1, L.promptTop)));
+				const int      hh = L.S(4 + float((h >> 9) % 30));
+				const int      dx = int(float(int((h >> 17) % 41) - 20) * L.s * (0.5f + float(a) / 900.0f));
+				Shift(im, y0, std::min(L.promptTop, y0 + hh), dx, std::max(1, L.S(3)));
+			}
+			// the warning
+			if (a >= 150 && a < 1250 && !((a > 900) && (a / 60) % 2)) {
+				Chamfer(c, L, 98, 196, 440, 108, 14, Rgb{ 30, 6, 14 }, red, 0.94f);
+				c.Fill(L.X(98), L.Y(196), L.S(6), L.S(108), red);
+				const float tw = SpacedWidth(c, L, a_title, 15, 3);
+				Spaced(c, L, 318 - tw / 2, 218, a_title, 15, 3, red);
+				const float sw = SpacedWidth(c, L, a_sub, 7.5f, 1);
+				Spaced(c, L, 318 - sw / 2, 250, a_sub, 7.5f, 1, Rgb{ 230, 160, 170 });
+				for (int i = 0; i < 12; ++i) {
+					const bool on = (a / 80 + i) % 3 != 0;
+					c.Fill(L.X(130 + float(i) * 32), L.Y(278), L.S(24), L.S(6), red, on ? 0.9f : 0.25f);
+				}
+			}
+			// the collapse: the picture folds into a line, the line shrinks to a point
+			if (a >= 1250) {
+				const float k = std::min(1.0f, float(a - 1250) / 400.0f);
+				const int   mid = L.promptTop / 2;
+				const int   half = std::max(1, int(float(mid) * (1.0f - k)));
+				std::vector<uint8_t> src(im.rgba.begin(), im.rgba.begin() + std::ptrdiff_t(std::size_t(L.promptTop) * std::size_t(im.w) * 4));
+				for (int y = 0; y < L.promptTop; ++y) {
+					uint8_t* p = &im.rgba[std::size_t(y) * std::size_t(im.w) * 4];
+					if (std::abs(y - mid) >= half) {
+						for (int x = 0; x < im.w; ++x) p[x * 4] = kBg.r, p[x * 4 + 1] = kBg.g, p[x * 4 + 2] = kBg.b;
+						continue;
+					}
+					const int sy = std::clamp(mid + (y - mid) * mid / half, 0, L.promptTop - 1);
+					std::memcpy(p, &src[std::size_t(sy) * std::size_t(im.w) * 4], std::size_t(im.w) * 4);
+				}
+				const float k2 = std::clamp(float(a - 1600) / 250.0f, 0.0f, 1.0f);
+				const int   lw = int(float(c.W()) * (1.0f - k2));
+				if (lw > 0) {
+					c.Fill(c.W() / 2 - lw / 2, mid - L.S(1), lw, L.S(2), Rgb{ 255, 200, 210 });
+					c.Fill(c.W() / 2 - lw / 2, mid - L.S(5), lw, L.S(10), red, 0.25f);
+				}
 			}
 		}
 	}

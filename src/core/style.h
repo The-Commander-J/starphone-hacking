@@ -41,6 +41,7 @@ namespace Hack
 		int   ox = 0;      // left edge of the design page
 		int   promptTop = 0, promptH = 0;
 		float pf = 14;     // prompt font size in pixels
+		int   top = 0;     // the phone's status bar above our picture (screen row = our row + top)
 
 		int   X(float v) const { return ox + int(v * s + 0.5f); }
 		int   Y(float v) const { return int(v * s + 0.5f); }
@@ -94,6 +95,11 @@ namespace Hack
 		// the start of a session: flicker and the "connecting" box (a_tMs < kIntroMs)
 		inline constexpr int kIntroMs = 700;  // the connect box; then the game builds its screen (MiniGame::IntroMs)
 		void Intro(Canvas& c, const Layout& L, int a_tMs, const std::string& a_title, const std::string& a_sub);
+		// the violet design turned red (0 none .. 1 full); greys and white stay
+		void RedShift(Canvas& c, float a_amount, int a_y1 = -1);
+		// the security system fights back: red, glitches that grow, a warning, then the picture collapses (kBreachMs)
+		inline constexpr int kBreachMs = 1900;
+		void Breach(Canvas& c, const Layout& L, int a_age, const std::string& a_title, const std::string& a_sub);
 		// the picture under the game (background and header), for Reveal; nullptr: plain background colour (this thread)
 		void SetRevealBase(const Image* a_base);
 		// hides what is not built yet: the part of a box after a_part (0..1), with a bright edge where it grows;

@@ -103,6 +103,10 @@ namespace Hack
 			h.micro1 = T("TESTMODUS · KEIN ZIEL", "TEST MODE · NO TARGET");
 			h.micro2 = T("PROTOKOLL 7-A · SIMULATION", "PROTOCOL 7-A · SIMULATION");
 			break;
+		case View::kBreach:
+			h.micro1 = T("ALARM · GEGENMASSNAHME AKTIV", "ALERT · COUNTERMEASURE ACTIVE");
+			h.micro2 = T("PROTOKOLL 7-A · VERBINDUNG VERLOREN", "PROTOCOL 7-A · LINK LOST");
+			break;
 		case View::kPlay:
 			h.micro1 = T("VERBINDUNG AKTIV · ", "LINK ACTIVE · ") + std::string(buf);
 			h.micro2 = T("PROTOKOLL 7-A · SPUREN WERDEN VERWISCHT", "PROTOCOL 7-A · COVERING TRACKS");
@@ -311,7 +315,7 @@ namespace Hack
 		Show();
 	}
 
-	void App::Finish()
+	void App::Finish(bool a_userStop)
 	{
 		if (!m_mini) return;
 		if (!m_mini->Over()) m_mini->Stop();
@@ -331,8 +335,10 @@ namespace Hack
 		}
 		m_host.Sound(m_won && m_unlocked ? "ok" : "back");
 		m_host.Vibrate(m_won ? 0.3f : 0.6f, m_won ? 0.15f : 0.35f);
-		m_view = View::kResult;
+		// a lost hack: the security system fights back first (not when the player cut the link)
+		m_view = !m_won && !a_userStop ? View::kBreach : View::kResult;
 		m_screenStart = m_host.Millis();
+		if (m_view == View::kBreach) m_host.Vibrate(0.8f, 0.5f);
 		Show();
 	}
 
@@ -341,6 +347,7 @@ namespace Hack
 		int want = 0;
 		if (m_shown && m_view != View::kSettings) {
 			if (m_view == View::kPlay) want = m_set.effects || m_intro ? 80 : 250;
+			else if (m_view == View::kBreach) want = 60;
 			else if (m_view == View::kResult || m_view == View::kTest) want = m_set.effects ? 150 : 0;
 			else if (m_view == View::kNoTarget) want = m_set.effects ? 80 : 150;  // the running search: the radar
 			else want = 150;
@@ -355,6 +362,14 @@ namespace Hack
 		const int64_t now = m_host.Millis();
 		const int     dt = int(std::clamp<int64_t>(now - m_lastTick, 0, 300));
 		m_lastTick = now;
+		if (m_view == View::kBreach) {
+			if (Clock() >= Draw::kBreachMs) {
+				m_view = View::kResult;
+				m_screenStart = now;
+				Show();
+			} else Redraw();
+			return;
+		}
 		if (m_view == View::kPlay && m_mini) {
 			if (m_intro && Clock() >= Draw::kIntroMs + m_mini->IntroMs()) {
 				m_intro = false;
@@ -436,6 +451,7 @@ namespace Hack
 				else Redraw();
 			}
 			return 1;
+		case View::kBreach: return 1;
 		case View::kResult:
 			if (a_key == kEnter) return m_test ? ShowTest() : Scan(), 1;
 			return a_key == kBack ? 0 : 1;
@@ -493,7 +509,7 @@ namespace Hack
 			ShowSettings();
 			return 0;
 		case kDialog:
-			if (t == "disconnect" && ev.value == 0 && m_view == View::kPlay && m_mini) Finish();
+			if (t == "disconnect" && ev.value == 0 && m_view == View::kPlay && m_mini) Finish(true);
 			return 0;
 		case kTimer:
 			if (t == "fx" && m_shown) Tick();
@@ -559,7 +575,7 @@ namespace Hack
 					for (std::size_t p = lvl.find(up); p != std::string::npos; p = lvl.find(up, p + 2)) lvl.replace(p, 2, lo);
 			}
 			s.rows.push_back({ T("SCHLOSS", "LOCK"), lvl });
-			s.rows.push_back({ T("MINISPIEL", "MINI GAME"), mini->Name(de) });
+			s.rows.push_back({ "SECURITY", mini->Name(de) });
 			std::string cost = !m_set.digipicks ? T("Keine", "None") :
 			                   T("1 Digipick pro Versuch", "1 digipick per try") +
 			                       (m_picks >= 0 ? T(" · du hast ", " · you carry ") + std::to_string(m_picks) : std::string());
@@ -636,6 +652,7 @@ namespace Hack
 			draw = [s, w, h]() { return DrawMenu(s, w, h); };
 			break;
 		}
+		case View::kBreach:
 		case View::kPlay: {
 			if (!m_mini) return;
 			PlayScene s;
@@ -648,6 +665,13 @@ namespace Hack
 			s.introTitle = node;
 			s.introSub = T("HANDSHAKE · SCHLÜSSEL TAUSCHEN · SCHICHT 1", "HANDSHAKE · KEY EXCHANGE · LAYER 1");
 			s.prompts = m_mini->Keys(de, BackKey());
+			if (m_view == View::kBreach) {
+				s.intro = false;
+				s.breachAge = fx.tMs;
+				s.breachTitle = T("ZUGRIFF ABGEWEHRT", "INTRUSION BLOCKED");
+				s.breachSub = T("SICHERHEITSSYSTEM HAT DIE VERBINDUNG GEKAPPT", "THE SECURITY SYSTEM CUT THE LINK");
+				s.prompts = {};
+			}
 			draw = [s, w, h]() { return DrawPlay(s, w, h); };
 			break;
 		}

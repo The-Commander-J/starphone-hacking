@@ -142,6 +142,13 @@ namespace
 				CHECK(int(g.SolutionPath().size()) == g.BufferMax());
 				CHECK(g.Goals().size() >= 2);
 				CHECK(g.RowMode() && g.Line() == 0);
+				// no runs like 1E 1E 1E: no code twice in a row, in the sequences and along the way
+				for (const auto& goal : g.Goals())
+					for (std::size_t i = 1; i < goal.codes.size(); ++i) CHECK(goal.codes[i] != goal.codes[i - 1]);
+				const auto path = g.SolutionPath();
+				for (std::size_t i = 1; i < path.size(); ++i) CHECK(g.At(path[i].r, path[i].c) != g.At(path[i - 1].r, path[i - 1].c));
+				// harder levels: longer sequences
+				CHECK(int(g.Goals()[1].codes.size()) >= 3 + (level >= 2 ? 1 : 0));
 				bool ok = true;
 				for (const auto& cell : g.SolutionPath()) {
 					if (g.Over()) break;
@@ -296,8 +303,20 @@ namespace
 		Key(app, kEnter);
 		Key(app, kEnter);
 		Tick(app, host, 1000);
-		Tick(app, host, 61000);
+		while (app.CurrentView() == App::View::kPlay && host.now < 400000) Tick(app, host, 80);
+		// the security system fights back, then the summary
+		CHECK(app.CurrentView() == App::View::kBreach);
+		Key(app, kEnter);  // keys wait
+		CHECK(app.CurrentView() == App::View::kBreach);
+		Tick(app, host, 240);
+		Save(host.screen, "8a_breach_alarm");
+		Tick(app, host, 560);
+		Save(host.screen, "8b_breach_warning");
+		Tick(app, host, 640);
+		Save(host.screen, "8c_breach_collapse");
+		Tick(app, host, 600);
 		CHECK(app.CurrentView() == App::View::kResult);
+		Save(host.screen, "8d_result_timeout");
 		CHECK(!app.Unlocked());
 
 		// no digipicks: Enter does not start

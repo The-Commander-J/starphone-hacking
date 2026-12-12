@@ -45,7 +45,7 @@ namespace Hack
 			int  word = -1;
 			bool bracket = false;
 		};
-		enum class LogKind { kInfo, kBad, kGood, kInput };
+		enum class LogKind { kInfo, kBad, kGood, kInput, kHint };
 		struct LogEntry
 		{
 			std::string text;

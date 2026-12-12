@@ -19,7 +19,7 @@
 namespace Hack
 {
 	inline constexpr const char* kAppId = "commanderj.hacking";
-	inline constexpr const char* kVersion = "0.3.0";
+	inline constexpr const char* kVersion = "0.4.0";
 	inline constexpr int         kScanMs = 400;     // the running search, every ... ms
 	inline constexpr int         kLockOnMs = 800;   // the lock-on animation
 
@@ -80,7 +80,7 @@ namespace Hack
 		void OnGameLoad();
 
 		// for the tests
-		enum class View { kTarget, kNoTarget, kBlocked, kPlay, kResult, kSettings, kTest };
+		enum class View { kTarget, kNoTarget, kBlocked, kPlay, kResult, kSettings, kTest, kBreach };
 		View              CurrentView() const { return m_view; }
 		const Target&     CurrentTarget() const { return m_target; }
 		MiniGame*         Mini() const { return m_mini.get(); }
@@ -105,7 +105,7 @@ namespace Hack
 		void StartGame(const std::string& a_id = "");
 		void ShowTest();
 		void StartTest();
-		void Finish();
+		void Finish(bool a_userStop = false);
 		void TakeDigipick();
 		void Show();
 		void ShowSettings();

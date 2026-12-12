@@ -11,10 +11,11 @@ namespace Hack
 	struct PipesConfig
 	{
 		int cols = 5, rows = 5;
-		int sinks = 1;       // 1: a node on the right; 2: also one below
+		int sinks = 1;       // 1: a node on the right; 2: also one below; 3: and a second one on the right
 		int tees = 10;       // percent of filler tiles that are T pieces
 		int slack = 6;       // rotations above the shortest way that still keep the digipick
 		int timeMs = 0;      // 0 = no limit
+		int wind = 15;       // how far the lines may wander from the shortest way (more: longer, winding lines)
 	};
 
 	// lock level 0 (novice) .. 3 (master)

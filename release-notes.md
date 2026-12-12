@@ -1,5 +1,14 @@
 StarPhone Hacking („Override“): Hacking-Minispiel für Schlösser, als App für StarPhone Pro Max.
 
+Neu in 0.4.0:
+- Scanlines im Hintergrund auf den Zeilen des StarPhone (jede vierte Bildschirmzeile, unter der Statusleiste versetzt, wie in SquadLink)
+- Zielansicht: „Security“ statt „Minispiel“
+- Code-Raster: keine Codes mehr doppelt hintereinander (weder im Raster noch in den Sequenzen); je Stufe mehr Codes, längerer Puffer und längere Sequenzen, ab Experte eine dritte Bonus-Sequenz
+- Speicher-Dump: Text in Lila, der Trefferhinweis (z. B. 3/7) in Grün
+- Leitungsnetz: gewähltes Feld mit hellem Rahmen und pulsierenden Eckklammern; höhere Stufen größer und verwinkelter (bis 8×6 mit drei Knoten, mehr T-Stücke, knapperer Bonus); Energie fließt Feld für Feld in neu verbundene Leitungen, der verbundene Pfad leuchtet
+- Scheitern: das Design wird rot, Alarm, wachsende Glitches, „Zugriff abgewehrt“, dann klappt das Bild zusammen; die Zusammenfassung bleibt rot
+- Manuelles Trennen zeigt die Zusammenfassung ohne Abwehr-Animation
+
 Neu in 0.3.0:
 - Neues Minispiel „Leitungsnetz“ für Türen: Leitungsteile drehen, bis der Strom alle Knoten erreicht; ab Stufe Experte zwei Knoten
 - Spiele je Objekt: Türen Leitungsnetz, Terminals Speicher-Dump, Container Code-Raster; alle drei im Testmenü

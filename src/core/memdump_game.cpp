@@ -50,13 +50,18 @@ namespace Hack
 			MemDump::Result result = MemDump::Result::kNone;
 		};
 
+		constexpr Rgb kHint{ 92, 214, 140 };       // the letters in the right place
+		constexpr Rgb kNoise{ 132, 84, 156 };      // the dump's symbols
+		constexpr Rgb kWordInk{ 214, 160, 228 };   // the candidates
+
 		Rgb LogColor(MemDump::LogKind k)
 		{
 			switch (k) {
 			case MemDump::LogKind::kBad: return kAlarm;
 			case MemDump::LogKind::kGood: return kMainLight;
-			case MemDump::LogKind::kInput: return kInk;
-			default: return kDim;
+			case MemDump::LogKind::kInput: return kWordInk;
+			case MemDump::LogKind::kHint: return kHint;
+			default: return Rgb{ 160, 118, 184 };
 			}
 		}
 
@@ -96,8 +101,8 @@ namespace Hack
 			for (std::size_t i = d.Guesses().size() > 3 ? d.Guesses().size() - 3 : 0; i < d.Guesses().size(); ++i) {
 				const float tw = Draw::TextW(c, L, d.Guesses()[i], 10) + 10;
 				if (gx + tw > 604) break;
-				c.Frame(L.X(gx), L.Y(90), L.S(tw), L.S(18), 1, kEdgeDim);
-				Draw::Text(c, L, gx + 5, 92, d.Guesses()[i], 10, kDim);
+				c.Frame(L.X(gx), L.Y(90), L.S(tw), L.S(18), 1, Rgb{ 50, 110, 76 });
+				Draw::Text(c, L, gx + 5, 92, d.Guesses()[i], 10, kHint);
 				gx += tw + 4;
 			}
 
@@ -128,9 +133,9 @@ namespace Hack
 					char        ch = d.At(line, x);
 					const int   w = d.WordAt(line, x);
 					const bool  inSel = curLine && x >= sel.x0 && x <= sel.x1;
-					Rgb         col2 = Rgb{ 150, 136, 178 };
+					Rgb         col2 = kNoise;
 					float       alpha = 1.0f;
-					if (w >= 0) col2 = d.Words()[std::size_t(w)].tried ? kUsed : Rgb{ 222, 212, 240 };
+					if (w >= 0) col2 = d.Words()[std::size_t(w)].tried ? kUsed : kWordInk;
 					else if (d.BracketUsed(line, x)) col2 = kUsed;
 					if (ch == '.') col2 = kUsed, alpha = 0.8f;
 					// a removed word dissolves
@@ -162,7 +167,7 @@ namespace Hack
 			// the input line with a block cursor
 			const std::string in = "> " + (d.Over() ? std::string() : d.SelectedText());
 			const float       iw = Draw::TextW(c, L, in, 10.5f);
-			Draw::Text(c, L, 452, bottom, c.Fit(in, L.F(10.5f), L.S(140)), 10.5f, kInk);
+			Draw::Text(c, L, 452, bottom, c.Fit(in, L.F(10.5f), L.S(140)), 10.5f, kWordInk);
 			if (blink && !d.Over()) c.Fill(L.X(452 + std::min(iw, 140.0f) + 3), L.Y(bottom + 1), L.S(6), L.S(12), kMainLight);
 			c.Fill(L.X(452), L.Y(bottom - 6), L.S(152), 1, kEdgeDim);
 			const auto& log = d.Log();

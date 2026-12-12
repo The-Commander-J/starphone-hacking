@@ -324,12 +324,13 @@ namespace Hack
 				base = c.Mut();
 				Draw::SetRevealBase(&base);
 			}
-			s.paint(c, L, std::max(0, buildT));
+			s.paint(c, L, s.breachAge >= 0 ? 100000 + s.fx.tMs : std::max(0, buildT));
 			Draw::SetRevealBase(nullptr);
 		}
 		Draw::Burst(c, L, s.fx.strength > 0 ? s.burstAge : -1);
 		if (connecting) Draw::Intro(c, L, s.fx.tMs, s.introTitle, s.introSub);
-		return Finish(c, L, s.prompts, s.fx, true);
+		if (s.breachAge >= 0) Draw::Breach(c, L, s.breachAge, s.breachTitle, s.breachSub);
+		return Finish(c, L, s.prompts, s.fx, s.breachAge < 0);
 	}
 
 	Image DrawResult(const ResultScene& s, int w, int h)
@@ -373,6 +374,7 @@ namespace Hack
 			Draw::GoalRow(c, L, 40, gy + float(i) * 64, 556, int(i) + 1, s.goals[i], st, false);
 		}
 		Draw::SignalBars(c, L, 600, 480, s.fx.tMs);
+		if (!s.won) Draw::RedShift(c, 1.0f, L.promptTop);  // a lost hack stays red
 		return Finish(c, L, s.prompts, s.fx, true);
 	}
 }

@@ -71,7 +71,9 @@ namespace Hack
 		{
 			int turnAgo = -100000;
 			int turnR = -1, turnC = -1;
+			int fillFrom = -1;  // the first step from the source that got power with the last turn (it flows in), -1 none
 		};
+		constexpr int kFlowStep = 70;  // ms the energy takes per tile
 
 		void PaintPipes(Canvas& c, const Layout& L, int tMs, const Pipes& p, bool de, const Moments& m)
 		{
@@ -110,18 +112,26 @@ namespace Hack
 			const bool  below = p.Sinks().size() > 1;
 			const float T = std::min(470.0f / (float(C) + 2.4f), 316.0f / (float(R) + (below ? 1.0f : 0.2f)));
 			const float gx = 318 - T * float(C) / 2, gy = 166;
-			const bool  blink = (tMs / 500) % 2 == 0;
 			const float casing = T * 0.34f, core = T * 0.12f;
 			auto flow = [&](int dist) {  // a pulse that runs from the source
 				return 0.5f + 0.5f * std::sin(float(tMs) / 140.0f - float(dist) * 0.9f);
 			};
+			// how far the energy has come into a tile (0..1): new tiles fill one after the other from the source
+			auto filled = [&](int dist) {
+				if (dist < 0) return 0.0f;
+				if (m.fillFrom < 0 || dist < m.fillFrom) return 1.0f;
+				return std::clamp(float(m.turnAgo - (dist - m.fillFrom) * kFlowStep) / float(kFlowStep), 0.0f, 1.0f);
+			};
+			const Rgb kOffCase{ 52, 38, 68 }, kOffCore{ 96, 82, 118 };
 			for (int r = 0; r < R; ++r)
 				for (int col = 0; col < C; ++col) {
 					const float x = gx + T * float(col), y = gy + T * float(r);
 					const bool  cur = !p.Over() && r == p.CursorR() && col == p.CursorC();
 					const int   dist = power[std::size_t(r * C + col)];
-					Draw::Chamfer(c, L, x + 2, y + 2, T - 4, T - 4, 6, cur ? kSlotFill : kRowFill, cur ? (blink ? kWhite : kMainLight) : kEdgeDim);
-					// rivets
+					const float fill = filled(dist);
+					Draw::Chamfer(c, L, x + 2, y + 2, T - 4, T - 4, 6, cur ? kMain : (fill >= 1 ? Rgb{ 34, 20, 50 } : kRowFill), cur ? kWhite : kEdgeDim,
+						cur ? 0.4f : 1.0f);
+					const Rgb offCase = cur ? Rgb{ 96, 72, 120 } : kOffCase, offCore = cur ? Rgb{ 228, 218, 240 } : kOffCore;
 					c.Fill(L.X(x + 6), L.Y(y + T - 8), L.S(2), L.S(2), kEdgeDim);
 					const float cx = x + T / 2, cy = y + T / 2;
 					float       turn = 0;
@@ -130,18 +140,41 @@ namespace Hack
 						turn = -90.0f * (1.0f - k) * (1.0f - k);
 					}
 					const uint8_t t = p.At(r, col);
-					const bool    on = dist >= 0;
-					const Rgb     caseCol = on ? kMain : Rgb{ 52, 38, 68 };
-					const Rgb     coreCol = on ? Mix(kMainLight, kWhite, flow(dist)) : Rgb{ 96, 82, 118 };
+					const Rgb     onCore = Mix(kMainLight, kWhite, flow(std::max(0, dist)));
+					const float   arm = T / 2 - 1;
+					// the pipe without power, then the energy over it (a glow under the lit path)
 					for (int pass = 0; pass < 2; ++pass)
-						for (int d = 0; d < 4; ++d) {
-							if (!(t & (1 << d))) continue;
-							const float deg = float(d) * 90.0f + turn;
-							if (pass == 0) Arm(c, L, cx, cy, deg, T / 2 - 1, casing, caseCol);
-							else Arm(c, L, cx, cy, deg, T / 2 - 1, core, coreCol);
-						}
-					c.Fill(L.X(cx - casing / 2), L.Y(cy - casing / 2), L.S(casing), L.S(casing), caseCol);
-					c.Fill(L.X(cx - core), L.Y(cy - core), L.S(core * 2), L.S(core * 2), coreCol);
+						for (int d = 0; d < 4; ++d)
+							if (t & (1 << d)) Arm(c, L, cx, cy, float(d) * 90.0f + turn, arm, pass ? core : casing, pass ? offCore : offCase);
+					c.Fill(L.X(cx - casing / 2), L.Y(cy - casing / 2), L.S(casing), L.S(casing), offCase);
+					if (fill > 0) {
+						const float len = arm * fill;
+						for (int pass = 0; pass < 3; ++pass)
+							for (int d = 0; d < 4; ++d) {
+								if (!(t & (1 << d))) continue;
+								const float deg = float(d) * 90.0f + turn;
+								if (pass == 0) Arm(c, L, cx, cy, deg, len, casing * 1.7f, kMain, 0.22f);
+								else if (pass == 1) Arm(c, L, cx, cy, deg, len, casing, kMain);
+								else Arm(c, L, cx, cy, deg, len, core, fill < 1 ? kWhite : onCore);
+							}
+						c.Fill(L.X(cx - casing / 2), L.Y(cy - casing / 2), L.S(casing), L.S(casing), kMain);
+						c.Fill(L.X(cx - core), L.Y(cy - core), L.S(core * 2), L.S(core * 2), fill < 1 ? kWhite : onCore);
+						if (fill < 1) c.Fill(L.X(x + 2), L.Y(y + 2), L.S(T - 4), L.S(T - 4), kWhite, 0.12f * (1.0f - fill));
+					} else c.Fill(L.X(cx - core), L.Y(cy - core), L.S(core * 2), L.S(core * 2), offCore);
+					if (cur) {
+						// the chosen tile: a bright frame and brackets that breathe
+						const float o = 3.0f + 2.0f * std::sin(float(tMs) / 140.0f);
+						const float k = 9;
+						const int   th = std::max(2, L.S(2.5f));
+						auto        corner = [&](float px, float py, float dx, float dy) {
+                            c.Fill(L.X(std::min(px, px + dx * k)), L.Y(py) - (dy < 0 ? th : 0), L.S(k), th, kWhite);
+                            c.Fill(L.X(px) - (dx < 0 ? th : 0), L.Y(std::min(py, py + dy * k)), th, L.S(k), kWhite);
+						};
+						corner(x - o, y - o, 1, 1);
+						corner(x + T + o, y - o, -1, 1);
+						corner(x - o, y + T + o, 1, -1);
+						corner(x + T + o, y + T + o, -1, -1);
+					}
 				}
 
 			// ---- the source and the nodes ----
@@ -163,7 +196,7 @@ namespace Hack
 			node(gx - T * 0.75f, sy, true, "IN", true);
 			for (std::size_t i = 0; i < p.Sinks().size(); ++i) {
 				const auto& s = p.Sinks()[i];
-				const bool  on = p.SinkPowered(i, power);
+				const bool  on = p.SinkPowered(i, power) && filled(power[std::size_t(s.r * C + s.c)]) >= 1.0f;
 				char        n[16];
 				std::snprintf(n, sizeof(n), "K%d", int(i) + 1);
 				if (s.side == Pipes::kE) {
@@ -204,6 +237,7 @@ namespace Hack
 		{
 			m_pipes.Generate(PipesFor(a_level, a_timeLimit), a_seed);
 			m_turnAt = -100000;
+			m_fillFrom = -1;
 		}
 
 		bool Key(int a_key, int a_nowMs) override
@@ -215,11 +249,17 @@ namespace Hack
 			case kUp: m_pipes.Move(-1, 0); return true;
 			case kDown: m_pipes.Move(1, 0); return true;
 			case kEnter: {
-				const int before = Lit();
+				const int  before = Lit();
+				const auto was = m_pipes.Power();
 				m_turnR = m_pipes.CursorR(), m_turnC = m_pipes.CursorC();
 				m_pipes.Turn();
 				m_turnAt = a_nowMs;
 				m_feedback = Lit() > before ? "bonus" : "";
+				// the energy flows into the tiles that got power now
+				const auto now = m_pipes.Power();
+				m_fillFrom = -1;
+				for (std::size_t i = 0; i < now.size(); ++i)
+					if (now[i] >= 0 && was[i] < 0 && (m_fillFrom < 0 || now[i] < m_fillFrom)) m_fillFrom = now[i];
 				return true;
 			}
 			default: return false;
@@ -248,6 +288,7 @@ namespace Hack
 			Moments m;
 			m.turnAgo = a_nowMs - m_turnAt;
 			m.turnR = m_turnR, m.turnC = m_turnC;
+			m.fillFrom = m_fillFrom;
 			return [p = m_pipes, a_de, m](Canvas& c, const Layout& L, int tMs) { PaintPipes(c, L, tMs, p, a_de, m); };
 		}
 
@@ -294,6 +335,7 @@ namespace Hack
 		Pipes       m_pipes;
 		int         m_turnAt = -100000;
 		int         m_turnR = -1, m_turnC = -1;
+		int         m_fillFrom = -1;
 		std::string m_feedback;
 	};
 

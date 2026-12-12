@@ -16,7 +16,8 @@ namespace Hack
 
 	PipesConfig PipesFor(int a_level, bool a_timeLimit)
 	{
-		static const PipesConfig k[4] = { { 5, 5, 1, 5, 8, 90000 }, { 6, 5, 1, 10, 8, 80000 }, { 6, 6, 2, 15, 10, 70000 }, { 7, 6, 2, 20, 12, 60000 } };
+		static const PipesConfig k[4] = { { 5, 5, 1, 12, 8, 90000, 18 }, { 6, 6, 2, 22, 7, 85000, 26 }, { 7, 6, 2, 30, 6, 80000, 34 },
+			{ 8, 6, 3, 38, 6, 80000, 42 } };
 		PipesConfig c = k[std::clamp(a_level, 0, 3)];
 		if (!a_timeLimit) c.timeMs = 0;
 		return c;
@@ -38,7 +39,7 @@ namespace Hack
 			int   score[4];
 			for (int d = 0; d < 4; ++d) {
 				const int nr = cell / C + kDr[d], nc = cell % C + kDc[d];
-				score[d] = (std::abs(nr - r1) + std::abs(nc - c1)) * 10 + int(m_rng() % 15);
+				score[d] = (std::abs(nr - r1) + std::abs(nc - c1)) * 10 + int(m_rng() % uint64_t(std::max(1, m_cfg.wind)));
 			}
 			std::sort(f.order, f.order + 4, [&](int a, int b) { return score[a] < score[b]; });
 			return f;
@@ -86,27 +87,34 @@ namespace Hack
 			m_source = { rnd(R), 0, kW };
 			m_sinks.push_back({ rnd(R), C - 1, kE });
 			if (!Lay(m_source.r, 0, m_sinks[0].r, C - 1, grid, true)) continue;
-			if (m_cfg.sinks >= 2) {
-				const Port below{ R - 1, C / 2 + rnd(std::max(1, C / 2 - 1)), kS };
-				m_sinks.push_back(below);
-				const int goal = below.r * C + below.c;
-				if (grid[std::size_t(goal)] == 0) {
-					// branch off the first line
-					std::vector<int> from;
-					for (int i = 0; i < R * C; ++i)
-						if (grid[std::size_t(i)] && std::popcount(unsigned(grid[std::size_t(i)])) == 2) from.push_back(i);
-					std::shuffle(from.begin(), from.end(), m_rng);
-					bool ok = false;
-					for (std::size_t k = 0; k < from.size() && k < 12 && !ok; ++k) {
-						auto g2 = grid;
-						if (Lay(from[k] / C, from[k] % C, below.r, below.c, g2, true)) {
-							grid = g2;
-							ok = true;
-						}
+			if (m_cfg.sinks >= 2) m_sinks.push_back({ R - 1, C / 2 + rnd(std::max(1, C / 2 - 1)), kS });
+			if (m_cfg.sinks >= 3) {
+				// a second node on the right, two rows or more away from the first
+				int r2 = rnd(R);
+				for (int t = 0; t < 20 && std::abs(r2 - m_sinks[0].r) < 2; ++t) r2 = rnd(R);
+				if (std::abs(r2 - m_sinks[0].r) < 2) r2 = m_sinks[0].r < R / 2 ? R - 1 : 0;
+				m_sinks.push_back({ r2, C - 1, kE });
+			}
+			bool ok = true;
+			for (std::size_t si = 1; si < m_sinks.size() && ok; ++si) {
+				const auto& sk = m_sinks[si];
+				const int   goal = sk.r * C + sk.c;
+				if (grid[std::size_t(goal)] != 0) continue;
+				// branch off the lines laid so far
+				std::vector<int> from;
+				for (int i = 0; i < R * C; ++i)
+					if (grid[std::size_t(i)] && std::popcount(unsigned(grid[std::size_t(i)])) == 2) from.push_back(i);
+				std::shuffle(from.begin(), from.end(), m_rng);
+				ok = false;
+				for (std::size_t k = 0; k < from.size() && k < 12 && !ok; ++k) {
+					auto g2 = grid;
+					if (Lay(from[k] / C, from[k] % C, sk.r, sk.c, g2, true)) {
+						grid = g2;
+						ok = true;
 					}
-					if (!ok) continue;
 				}
 			}
+			if (!ok) continue;
 			grid[std::size_t(m_source.r * C)] |= kW;
 			for (const auto& p : m_sinks) grid[std::size_t(p.r * C + p.c)] |= p.side;
 			break;

@@ -15,6 +15,7 @@ namespace Hack
 		int              buffer = 6;          // codes the buffer holds
 		std::vector<int> goals = { 3, 3 };    // length of each goal's sequence; the first is the lock
 		int              timeMs = 60000;      // 0 = no time limit
+		int              symbols = 5;         // different codes in the grid (up to CodeGrid::kCodes)
 	};
 
 	class CodeGrid
@@ -31,7 +32,7 @@ namespace Hack
 			int r = 0, c = 0;
 		};
 
-		static constexpr int kCodes = 6;
+		static constexpr int kCodes = 8;
 		static const char*   CodeName(int a_code);  // "1E", "4F", ...
 
 		// a new grid; the lock's sequence and the first bonus can always be reached together
