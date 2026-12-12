@@ -8,7 +8,7 @@ Die App ist ein eigenes SFSE-Plugin (`StarPhoneHacking.dll`). Sie nutzt die App-
 ([`include/StarPhoneAPI.h`](include/StarPhoneAPI.h), aus dem [Repo der Mod](https://github.com/Stevenzsc/starfield-phone)
 übernommen).
 
-> **Testversion 0.5.0.** Zielerkennung und Aufschließen sind im Spiel noch nicht erprobt. Bitte mit einem Spielstand
+> **Testversion 0.5.1.** Zielerkennung und Aufschließen sind im Spiel noch nicht erprobt. Bitte mit einem Spielstand
 > testen, den du nicht brauchst, und `StarPhoneHacking.log` mitschicken.
 
 ## Voraussetzungen
@@ -59,7 +59,7 @@ auskommt (Anzeige „Bonus bis …“), behält den Digipick. Je höher die Stuf
 | Speicher-Dump | ← → ↑ ↓ bewegen (Wörter werden als Ganzes gewählt), Enter gibt ein, Zurück trennt |
 | Leitungsnetz | ← → ↑ ↓ wählen ein Feld, Enter dreht es im Uhrzeigersinn, Zurück trennt |
 | Testmenü | ↑ ↓ Spiel, ← → Schlossstufe, Enter startet eine Testrunde (ohne Ziel, öffnet nichts, kostet nichts) |
-| Ergebnis | Enter: weiter (bzw. zurück ins Testmenü) |
+| Ergebnis | Enter oder Zurück beendet und führt zurück zum Scan (bzw. ins Testmenü) |
 
 Steckst du das Handy weg, pausiert der Hack.
 

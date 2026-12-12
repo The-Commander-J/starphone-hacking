@@ -590,9 +590,12 @@ namespace
 		for (int k : app.Mini()->WinningKeys()) Key(app, k);
 		Settle(app, host);
 		CHECK(app.CurrentView() == App::View::kResult && game.unlockedId == 0x00051A2B);
+		// the summary is not kept: the phone put away and taken out again shows the scan
+		app.OnEvent(Event{ kClose, "", 0, 0, "" });
+		app.OnEvent(Event{ kOpen, "", 0, 0, "" });
+		CHECK(app.CurrentView() == App::View::kTarget);
 
 		// the conduit grid from the test menu (doors)
-		Key(app, kEnter);
 		Key(app, kUp);
 		CHECK(app.CurrentView() == App::View::kTest);
 		Key(app, kDown);  // from the memory dump to the conduit grid
@@ -621,8 +624,9 @@ namespace
 		CHECK(app.CurrentView() == App::View::kResult && app.Unlocked());
 		Tick(app, host, 300);
 		Save(host.screen, "35_pipes_result");
+		Key(app, kBack);  // Back ends the summary too: a test round goes back to the menu
+		CHECK(app.CurrentView() == App::View::kTest);
 		// the radar, a moment later
-		Key(app, kEnter);
 		Key(app, kBack);
 		game.target = {};
 		Tick(app, host, 1200);

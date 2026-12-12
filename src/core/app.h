@@ -19,7 +19,7 @@
 namespace Hack
 {
 	inline constexpr const char* kAppId = "commanderj.hacking";
-	inline constexpr const char* kVersion = "0.5.0";
+	inline constexpr const char* kVersion = "0.5.1";
 	inline constexpr int         kScanMs = 400;     // the running search, every ... ms
 	inline constexpr int         kLockOnMs = 800;   // the lock-on animation
 
@@ -138,6 +138,7 @@ namespace Hack
 		int64_t                   m_lastScan = 0;
 		int64_t                   m_lockAt = -100000;  // when the current target was found (the lock-on animation)
 		int                       m_misses = 0;
+		int64_t                   m_lastKeyAt = -100000;  // the last key in a game (short animations after it)
 		bool                      m_test = false;  // a round from the test menu: no target, nothing opens, no digipick
 		int                       m_testGame = 0, m_testLevel = 0;
 

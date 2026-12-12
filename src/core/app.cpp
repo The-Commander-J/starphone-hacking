@@ -384,7 +384,7 @@ namespace Hack
 				return;
 			}
 			const int sec = m_mini->TimeLeftMs() / 1000;
-			if (!m_set.effects && sec == m_lastSecond && !m_intro) return;
+			if (!m_set.effects && sec == m_lastSecond && !m_intro && now - m_lastKeyAt > 700) return;  // still: only after a key
 			m_lastSecond = sec;
 		}
 		const bool scanning = m_view == View::kTarget || m_view == View::kNoTarget || m_view == View::kBlocked;
@@ -441,6 +441,7 @@ namespace Hack
 					T("Weiter", "Continue"));
 				return 1;
 			}
+			m_lastKeyAt = m_host.Millis();
 			if (m_mini->Key(a_key, Clock())) {
 				if (a_key == kEnter) {
 					const std::string fb = m_mini->Feedback();
@@ -453,8 +454,9 @@ namespace Hack
 			return 1;
 		case View::kOutro: return 1;
 		case View::kResult:
-			if (a_key == kEnter) return m_test ? ShowTest() : Scan(), 1;
-			return a_key == kBack ? 0 : 1;
+			// the summary only ends: back to the scan (or the test menu)
+			if (a_key == kEnter || a_key == kBack) return m_test ? ShowTest() : Scan(), 1;
+			return 1;
 		case View::kSettings:
 		default: return 0;
 		}
@@ -475,9 +477,9 @@ namespace Hack
 				m_screenStart = m_lastTick = m_host.Millis();
 				m_intro = true;
 				Show();
-			} else if (m_view == View::kResult) {
-				Show();
-			} else Scan();
+			} else if (m_test && (m_view == View::kResult || m_view == View::kOutro)) {
+				ShowTest();
+			} else Scan();  // after a finished hack: a fresh scan
 			return 0;
 		case kClose:
 			m_shown = false;
@@ -710,7 +712,7 @@ namespace Hack
 				        (left == 0 ? T(" · Zeit abgelaufen", " · time is up") : std::string());
 			}
 			s.sub = Upper(s.sub);
-			s.prompts = { { "Enter", m_test ? T("Testmenü", "Test menu") : T("Weiter", "Continue") }, { BackKey(), T("Zurück", "Back") } };
+			s.prompts = { { "Enter", T("Beenden", "Finish") } };
 			draw = [s, w, h]() { return DrawResult(s, w, h); };
 			break;
 		}

@@ -45,6 +45,7 @@ namespace Hack
 		struct Moments
 		{
 			int enterAgo = -100000;   // ms since the last Enter
+			int selAgo = 100000;      // ms since the cursor came to what it shows (typed into the input line)
 			int logMark = 0;          // log entries ever written before it (the new ones type in)
 			int removed = -1;         // the word a bracket pair removed then
 			MemDump::Result result = MemDump::Result::kNone;
@@ -167,7 +168,9 @@ namespace Hack
 			Draw::Panel(c, L, 444, 132, 168, 358, de ? "PROTOKOLL" : "LOG", "");
 			const float lh = 16, bottom = 462;
 			// the input line with a block cursor
-			const std::string in = "> " + (d.Over() ? std::string() : d.SelectedText());
+			std::string typed = d.Over() ? std::string() : d.SelectedText();
+			typed = typed.substr(0, std::min(typed.size(), std::size_t(std::max(0, m.selAgo) / 45 + 1)));  // typed in
+			const std::string in = "> " + typed;
 			const float       iw = Draw::TextW(c, L, in, 10.5f);
 			Draw::Text(c, L, 452, bottom, c.Fit(in, L.F(10.5f), L.S(140)), 10.5f, kWordInk);
 			if (blink && !d.Over()) c.Fill(L.X(452 + std::min(iw, 140.0f) + 3), L.Y(bottom + 1), L.S(6), L.S(12), kMainLight);
@@ -223,10 +226,10 @@ namespace Hack
 		{
 			if (m_dump.Over()) return false;
 			switch (a_key) {
-			case kLeft: m_dump.MoveH(-1); return true;
-			case kRight: m_dump.MoveH(1); return true;
-			case kUp: m_dump.MoveV(-1); return true;
-			case kDown: m_dump.MoveV(1); return true;
+			case kLeft: m_dump.MoveH(-1); m_selAt = a_nowMs; return true;
+			case kRight: m_dump.MoveH(1); m_selAt = a_nowMs; return true;
+			case kUp: m_dump.MoveV(-1); m_selAt = a_nowMs; return true;
+			case kDown: m_dump.MoveV(1); m_selAt = a_nowMs; return true;
 			case kEnter:
 				m_logMark = m_dump.LogTotal();
 				m_result = m_dump.Enter();
@@ -267,6 +270,7 @@ namespace Hack
 		{
 			Moments m;
 			m.enterAgo = a_nowMs - m_enterAt;
+			m.selAgo = a_nowMs - m_selAt;
 			m.logMark = m_logMark;
 			m.result = m_result;
 			m.removed = m_dump.LastRemoved();
@@ -302,6 +306,7 @@ namespace Hack
 		MemDump         m_dump;
 		bool            m_de = true;
 		int             m_enterAt = -100000;
+		int             m_selAt = -100000;
 		int             m_logMark = 0;
 		MemDump::Result m_result = MemDump::Result::kNone;
 	};
