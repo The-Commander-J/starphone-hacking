@@ -1,5 +1,8 @@
 StarPhone Hacking („Override“): Hacking-Minispiel für Schlösser, als App für StarPhone Pro Max.
 
+Neu in 0.7.2:
+- Drahtgitter: Die Kamera schaute versehentlich schräg von unten; jetzt sieht man das Objekt wie gedacht schräg von oben, die Perspektive stimmt
+
 Neu in 0.7.1:
 - Drahtgitter: geglättete, gerade Linien statt Treppenstufen, schwächere Perspektive (Kisten wirken nicht mehr verzogen)
 - Zielansicht: das Modell dreht sich flüssig (25 Bilder pro Sekunde)

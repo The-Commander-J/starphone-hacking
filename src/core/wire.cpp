@@ -137,7 +137,7 @@ namespace Hack
 		void WireOf(Canvas& c, const Layout& L, const Model& m, float W, float H, float D, float bx, float by, float bw, float bh, float angleDeg, float a_build,
 			float a_sweep)
 		{
-			const float a = angleDeg * 0.0174533f, tilt = -0.32f;
+			const float a = angleDeg * 0.0174533f, tilt = 0.32f;  // seen from slightly above: the near side lower, the top closer
 			const float size = std::max({ W, H, D * 0.8f });
 			const float scale = std::min(bw, bh) * 0.62f / size;
 			const float cx = bx + bw / 2, cy = by + bh * 0.53f;
