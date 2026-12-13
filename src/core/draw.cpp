@@ -1,4 +1,5 @@
 #include "core/draw.h"
+#include "core/wire.h"
 
 #include <algorithm>
 #include <cmath>
@@ -222,12 +223,35 @@ namespace Hack
 		Draw::Text(c, L, 104, 113, c.Fit(s.name, L.F(17), L.S(470)), 17, kInk);
 		Draw::Spaced(c, L, 104, 137, s.sub, 8, 1, kDim);
 		LockOn(c, L, 40, 102, 556, 58, s.lockAge);
-		float y = 182;
+		// left: the rows
+		float y = 176;
 		for (const auto& [k, v] : s.rows) {
-			Draw::Spaced(c, L, 44, y + 3, k, 8.5f, 1.6f, kDim);
-			Draw::Text(c, L, 210, y, c.Fit(v, L.F(15), L.S(380)), 15, kInk);
-			c.Fill(L.X(44), L.Y(y + 25), L.S(548), 1, kEdgeDim, 0.6f);
-			y += 34;
+			Draw::Spaced(c, L, 44, y + 3, k, 7.5f, 1.4f, kDim);
+			Draw::Text(c, L, 128, y, c.Fit(v, L.F(13.5f), L.S(192)), 13.5f, kInk);
+			c.Fill(L.X(44), L.Y(y + 24), L.S(276), 1, kEdgeDim, 0.6f);
+			y += 33;
+		}
+		// right: the object as a turning wireframe; it builds when the target is found
+		{
+			const float bx = 334, by = 172, bw = 262, bh = 240;
+			Draw::Chamfer(c, L, bx, by, bw, bh, 10, kPanelFill, kEdgeDim, 0.9f);
+			const int th = std::max(1, L.S(1.5f));
+			for (int cx = 0; cx < 2; ++cx)
+				for (int cy = 0; cy < 2; ++cy) {
+					const float px = cx ? bx + bw - 6 : bx + 6, py = cy ? by + bh - 6 : by + 6;
+					c.Fill(L.X(cx ? px - 12 : px), L.Y(py), L.S(12), th, kEdge);
+					c.Fill(L.X(px), L.Y(cy ? py - 12 : py), th, L.S(12), kEdge);
+				}
+			const float angle = 25.0f + float(s.fx.tMs) * 0.02f;
+			Draw::Spaced(c, L, bx + 14, by + 12, s.modelTitle, 7, 1.4f, kMainLight);
+			char deg[16];
+			std::snprintf(deg, sizeof(deg), "%03d°", int(std::fmod(angle, 360.0f)));
+			Draw::Spaced(c, L, bx + bw - 14 - Draw::SpacedWidth(c, L, deg, 7, 1), by + 12, deg, 7, 1, kMicro);
+			float size[3] = { s.size[0], s.size[1], s.size[2] };
+			if (size[0] <= 0 || size[1] <= 0 || size[2] <= 0) DefaultSize(s.kind, size);
+			const int age = s.lockAge < 0 ? 100000 : s.lockAge;
+			DrawWire(c, L, s.kind, size, bx, by + 14, bw, bh - 40, angle, float(age) / 1200.0f, age < 1300 ? float(age) / 1300.0f : -1.0f);
+			Draw::Spaced(c, L, bx + bw / 2 - Draw::SpacedWidth(c, L, s.sizeText, 7.5f, 1.2f) / 2, by + bh - 20, s.sizeText, 7.5f, 1.2f, kDim);
 		}
 		if (!s.warn.empty()) Draw::Text(c, L, 44, y + 4, c.Fit(s.warn, L.F(13), L.S(548)), 13, kAlarm);
 		float bx = 44;

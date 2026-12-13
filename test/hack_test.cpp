@@ -851,7 +851,7 @@ namespace
 		Key(app, kBack);
 
 		// the manual way from the target view: → starts the data stream and costs no digipick
-		game.target = { true, 0x00077A01, "Frachtcontainer", Kind::kContainer, kAdvanced, 2.1f };
+		game.target = { true, 0x00077A01, "Frachtcontainer", Kind::kContainer, kAdvanced, 2.1f, { 1.4f, 0.8f, 0.7f } };
 		Tick(app, host, 480);
 		Tick(app, host, 1000);
 		CHECK(app.CurrentView() == App::View::kTarget);
@@ -882,6 +882,24 @@ namespace
 			Key(app, kEnter);
 			CHECK(app.Mini() && app.Mini()->Id() == "codegrid" && !app.ManualRound());
 		}
+
+		// the wireframe of a door and of a terminal: it builds when the target is found, then turns
+		Key(app, kBack);
+		app.OnEvent(Event{ kDialog, "disconnect", 0, 0, "" });
+		Key(app, kEnter);
+		game.target = { true, 0x00088B02, "Schleuse Frachtdeck", Kind::kDoor, kExpert, 2.4f, { 2.0f, 2.6f, 0.35f } };
+		Tick(app, host, 480);
+		CHECK(app.CurrentView() == App::View::kTarget);
+		Tick(app, host, 400);
+		Save(host.screen, "60_wire_door_build");
+		Tick(app, host, 1600);
+		Save(host.screen, "61_wire_door");
+		game.target = { true, 0x00099C03, "Sicherheitsterminal", Kind::kTerminal, kMaster, 1.6f, { 0.9f, 1.4f, 0.6f } };
+		Tick(app, host, 2400);
+		Save(host.screen, "62_wire_terminal");
+		game.target = { true, 0x00099C04, "Spind", Kind::kOther, kNovice, 1.2f };
+		Tick(app, host, 2400);
+		Save(host.screen, "63_wire_other");
 	}
 }
 

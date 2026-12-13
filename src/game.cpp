@@ -254,6 +254,21 @@ namespace GameSide
 		Trace("target: lock raw level {} (leveled {}, key {})", raw, lock && lock->flags.all(RE::REFR_LOCK::Flag::kLeveled),
 			lock && lock->key ? "yes" : "no");
 		a_target.distM = best.dist;
+		g_step = "bounds";
+		if (const auto base = ref->GetBaseObject(); base) {
+			const float unit = m_unitsPerMetre > 0 ? m_unitsPerMetre : 1.0f;
+			float       scale = 1.0f;
+			if (ref->scale >= 10 && ref->scale <= 1000) scale = float(ref->scale) / 100.0f;  // stored in percent
+			const float ex = (base->boundMax.x - base->boundMin.x) * scale / unit, ey = (base->boundMax.y - base->boundMin.y) * scale / unit,
+						ez = (base->boundMax.z - base->boundMin.z) * scale / unit;
+			const bool sane = ex > 0.05f && ey > 0.02f && ez > 0.05f && ex < 40 && ey < 40 && ez < 40;
+			if (sane) {
+				a_target.sizeM[0] = std::max(ex, ey);  // the wide side faces the player
+				a_target.sizeM[1] = ez;
+				a_target.sizeM[2] = std::min(ex, ey);
+			}
+			Trace("target: bounds {:.2f} x {:.2f} x {:.2f} m (raw scale {})", ex, ey, ez, ref->scale);
+		}
 		g_step = "name";
 		if (const char* name = ref->GetDisplayFullName(); name && *name) a_target.name = name;
 		Trace("target: {:08X} kind {} level {} at {:.1f} m \"{}\"", a_target.formId, int(a_target.kind), a_target.level, a_target.distM,

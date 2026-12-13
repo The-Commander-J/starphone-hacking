@@ -32,6 +32,7 @@ namespace Hack
 		Kind        kind = Kind::kOther;
 		int         level = kUnlocked;
 		float       distM = 0;   // metres from the player
+		float       sizeM[3] = { 0, 0, 0 };  // width, height, depth in metres (the base object's bounds); 0 = not known
 	};
 
 	// The lock's stored level (as Papyrus GetLockLevel / SetLockLevel count it, Starfield Creation Kit wiki) as a

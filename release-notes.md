@@ -1,5 +1,9 @@
 StarPhone Hacking („Override“): Hacking-Minispiel für Schlösser, als App für StarPhone Pro Max.
 
+Neu in 0.7.0:
+- Zielansicht: rechts das Objekt als drehendes Drahtgittermodell (Tür, Container, Terminal, sonst ein Kasten), gestreckt auf die echten Maße aus dem Spiel; beim Erfassen läuft eine Scan-Ebene hoch und baut es Kante für Kante auf; darunter Breite, Höhe und Tiefe
+- Die Infos zum Objekt stehen links daneben
+
 Neu in 0.6.1:
 - Datenstrom: größere Kacheln mit größerer Schrift, kleinere Abstände; die Spalten laufen in kurzen Schritten und stehen dazwischen still, damit der Text beim Bildlauf nicht verschmiert
 - Zielansicht: Knopf „Manuell“ neben „Hack starten“ (mit ← → wählen, Enter startet); ohne Digipicks ist „Manuell“ vorgewählt

@@ -543,7 +543,7 @@ namespace Hack
 			}
 			s.rows.push_back({ T("SCHLOSS", "LOCK"), lvl });
 			s.rows.push_back({ "SECURITY", mini->Name(de) });
-			s.rows.push_back({ T("KOSTEN", "COST"), !m_set.digipicks ? T("Keine", "None") : T("1 Digipick pro Versuch", "1 digipick per try") });
+			s.rows.push_back({ T("KOSTEN", "COST"), !m_set.digipicks ? T("Keine", "None") : T("1 Digipick / Versuch", "1 digipick / try") });
 			s.rows.push_back({ "DIGIPICKS", m_picks < 0 ? T("unbekannt", "unknown") : std::to_string(m_picks) + T(" im Inventar", " in your inventory") });
 			mini->Start(m_target.level, true, 1);
 			s.rows.push_back({ T("ZEIT", "TIME"), m_set.timeLimit ? std::to_string(mini->TimeMs() / 1000) + " s" : T("ohne Limit", "no limit") });
@@ -557,6 +557,16 @@ namespace Hack
 			s.lockAge = int(m_host.Millis() - m_lockAt);
 			if (s.lockAge < kLockOnMs) s.panelRight = T("ZIEL ERFASST", "TARGET ACQUIRED");
 			s.live = T("LIVE-SCAN AKTIV", "LIVE SCAN ON");
+			s.kind = m_target.kind;
+			for (int i = 0; i < 3; ++i) s.size[i] = m_target.sizeM[i];
+			s.modelTitle = T("MODELL · LIVE", "MODEL · LIVE");
+			if (s.size[0] > 0) {
+				char dims[96];
+				std::snprintf(dims, sizeof(dims), de ? "B %.1f · H %.1f · T %.1f M" : "W %.1f · H %.1f · D %.1f M", double(s.size[0]), double(s.size[1]),
+					double(s.size[2]));
+				s.sizeText = dims;
+				if (de) std::replace(s.sizeText.begin(), s.sizeText.end(), '.', ',');
+			} else s.sizeText = T("MASSE UNBEKANNT", "SIZE UNKNOWN");
 			draw = [s, w, h]() { return DrawTarget(s, w, h); };
 			break;
 		}

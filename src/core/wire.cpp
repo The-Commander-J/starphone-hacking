@@ -1,0 +1,197 @@
+#include "core/wire.h"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+#include <vector>
+
+namespace Hack
+{
+	namespace
+	{
+	struct V3
+		{
+			float x, y, z;
+		};
+		struct Model
+		{
+			std::vector<V3>                  v;
+			std::vector<std::pair<int, int>> e;
+			int Add(V3 p)
+			{
+				v.push_back(p);
+				return int(v.size()) - 1;
+			}
+			void Line(V3 a, V3 b) { e.push_back({ Add(a), Add(b) }); }
+			// a box from min to max: 12 edges
+			void Box(V3 a, V3 b)
+			{
+				const V3 p[8] = { { a.x, a.y, a.z }, { b.x, a.y, a.z }, { b.x, b.y, a.z }, { a.x, b.y, a.z }, { a.x, a.y, b.z }, { b.x, a.y, b.z }, { b.x, b.y, b.z },
+					{ a.x, b.y, b.z } };
+				const int k[12][2] = { { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 0 }, { 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 4 }, { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 } };
+				for (auto& q : k) Line(p[q[0]], p[q[1]]);
+			}
+			// a rectangle in the plane z = const
+			void RectZ(float x0, float y0, float x1, float y1, float z)
+			{
+				Line({ x0, y0, z }, { x1, y0, z });
+				Line({ x1, y0, z }, { x1, y1, z });
+				Line({ x1, y1, z }, { x0, y1, z });
+				Line({ x0, y1, z }, { x0, y0, z });
+			}
+		};
+
+		// models in metres, centred on x and z, standing on y = 0
+		Model Door(float W, float H, float D)
+		{
+			Model m;
+			const float x = W / 2, z = D / 2;
+			m.Box({ -x, 0, -z }, { x, H, z });  // the frame
+			for (float s : { -1.0f, 1.0f }) {
+				const float zz = z * s;
+				m.RectZ(-x + 0.12f, 0.06f, x - 0.12f, H - 0.14f, zz);  // the opening
+				m.Line({ 0, 0.06f, zz }, { 0, H - 0.14f, zz });          // two leaves
+				for (float h : { 0.45f, 0.75f }) m.Line({ -x + 0.12f, H * h, zz }, { x - 0.12f, H * h, zz });
+			}
+			m.RectZ(0.06f, H * 0.5f, 0.2f, H * 0.58f, z + 0.02f);  // the lock panel
+			return m;
+		}
+		Model Crate(float W, float H, float D)
+		{
+			Model m;
+			const float x = W / 2, z = D / 2;
+			m.Box({ -x, 0, -z }, { x, H, z });
+			// the lid
+			const float l = H * 0.78f;
+			m.Line({ -x, l, -z }, { x, l, -z });
+			m.Line({ x, l, -z }, { x, l, z });
+			m.Line({ x, l, z }, { -x, l, z });
+			m.Line({ -x, l, z }, { -x, l, -z });
+			// ribs on the long sides
+			for (float f : { -0.33f, 0.33f })
+				for (float s : { -1.0f, 1.0f }) m.Line({ x * f, 0, z * s }, { x * f, l, z * s });
+			// the lock and the handles
+			m.RectZ(-0.08f, l - 0.16f, 0.08f, l - 0.04f, z + 0.02f);
+			for (float s : { -1.0f, 1.0f }) {
+				m.Line({ x * s, H * 0.45f, -z * 0.4f }, { (x + 0.05f) * s, H * 0.45f, -z * 0.4f });
+				m.Line({ (x + 0.05f) * s, H * 0.45f, -z * 0.4f }, { (x + 0.05f) * s, H * 0.45f, z * 0.4f });
+				m.Line({ (x + 0.05f) * s, H * 0.45f, z * 0.4f }, { x * s, H * 0.45f, z * 0.4f });
+			}
+			return m;
+		}
+		Model Terminal(float W, float H, float D)
+		{
+			Model m;
+			const float x = W / 2, z = D / 2;
+			m.Box({ -x * 0.55f, 0, -z }, { x * 0.55f, H * 0.08f, z });                 // foot
+			m.Box({ -x * 0.15f, H * 0.08f, -z * 0.3f }, { x * 0.15f, H * 0.55f, z * 0.3f });  // stand
+			// the screen, leaning back
+			const float y0 = H * 0.52f, y1 = H, lean = D * 0.35f, t = D * 0.18f;
+			const V3    p[8] = { { -x, y0, z * 0.2f }, { x, y0, z * 0.2f }, { x, y1, z * 0.2f - lean }, { -x, y1, z * 0.2f - lean }, { -x, y0, z * 0.2f - t },
+            { x, y0, z * 0.2f - t }, { x, y1, z * 0.2f - lean - t }, { -x, y1, z * 0.2f - lean - t } };
+			const int   k[12][2] = { { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 0 }, { 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 4 }, { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 } };
+			for (auto& q : k) m.Line(p[q[0]], p[q[1]]);
+			// the display inside the front
+			auto mix = [&](float u, float v) {
+				return V3{ -x + 2 * x * u, y0 + (y1 - y0) * v, z * 0.2f - lean * v + 0.01f };
+			};
+			const float a = 0.08f, b = 0.92f;
+			m.Line(mix(a, a), mix(b, a));
+			m.Line(mix(b, a), mix(b, b));
+			m.Line(mix(b, b), mix(a, b));
+			m.Line(mix(a, b), mix(a, a));
+			for (float v : { 0.35f, 0.55f, 0.75f }) m.Line(mix(0.16f, v), mix(0.6f + v * 0.3f, v));
+			// a keyboard in front of the foot
+			m.Box({ -x * 0.5f, H * 0.08f, z * 0.45f }, { x * 0.5f, H * 0.11f, z });
+			return m;
+		}
+
+		void Seg(Canvas& c, const Layout& L, float x0, float y0, float x1, float y1, float th, Rgb col, float alpha)
+		{
+			const float len = std::hypot(x1 - x0, y1 - y0);
+			const int   n = std::max(1, L.S(len) * 2);
+			const int   t = std::max(1, L.S(th));
+			for (int i = 0; i <= n; ++i) {
+				const float f = float(i) / float(n);
+				c.Fill(L.X(x0 + (x1 - x0) * f) - t / 2, L.Y(y0 + (y1 - y0) * f) - t / 2, t, t, col, alpha);
+			}
+		}
+
+		// the wireframe in a box: turning, tilted, in perspective; a_build 0..1 draws the edges one after the other
+		void WireOf(Canvas& c, const Layout& L, const Model& m, float W, float H, float D, float bx, float by, float bw, float bh, float angleDeg, float a_build,
+			float a_sweep)
+		{
+			const float a = angleDeg * 0.0174533f, tilt = -0.32f;
+			const float size = std::max({ W, H, D * 0.8f });
+			const float scale = std::min(bw, bh) * 0.62f / size;
+			const float cx = bx + bw / 2, cy = by + bh * 0.53f;
+			struct P
+			{
+				float x, y, z;
+			};
+			auto proj = [&](V3 p) {
+				const float px = p.x, py = p.y - H / 2, pz = p.z;
+				const float rx = px * std::cos(a) + pz * std::sin(a), rz = -px * std::sin(a) + pz * std::cos(a);
+				const float ry = py * std::cos(tilt) - rz * std::sin(tilt), rz2 = py * std::sin(tilt) + rz * std::cos(tilt);
+				const float k = 4.5f / (4.5f - rz2 / size);
+				return P{ cx + rx * scale * k, cy - ry * scale * k, rz2 };
+			};
+			// the floor: a ring of dots and a turning mark
+			for (int i = 0; i < 64; ++i) {
+				const float t = float(i) / 64 * 6.2832f, r = size * 0.62f;
+				const P     p = proj({ r * std::cos(t), 0, r * std::sin(t) });
+				const bool  mark = std::fmod(t - a * 2 + 62.832f, 6.2832f) < 0.6f;
+				c.Fill(L.X(p.x) - 1, L.Y(p.y) - 1, L.S(mark ? 2.4f : 1.4f), L.S(mark ? 2.4f : 1.4f), mark ? kMainLight : kEdgeDim, mark ? 1.0f : 0.8f);
+			}
+			const int shown = int(float(m.e.size()) * a_build + 0.999f);
+			for (int i = 0; i < shown && i < int(m.e.size()); ++i) {
+				const P   p0 = proj(m.v[std::size_t(m.e[std::size_t(i)].first)]), p1 = proj(m.v[std::size_t(m.e[std::size_t(i)].second)]);
+				const float depth = std::clamp(0.5f + (p0.z + p1.z) / 2 / size, 0.0f, 1.0f);  // 1 near
+				const bool fresh = float(i) > float(m.e.size()) * a_build - 3;
+				Seg(c, L, p0.x, p0.y, p1.x, p1.y, 3.2f, kMain, 0.22f + 0.2f * depth);
+				Seg(c, L, p0.x, p0.y, p1.x, p1.y, 1.1f, fresh && a_build < 1 ? kWhite : kMainLight, 0.35f + 0.65f * depth);
+			}
+			// the scan plane running up the object
+			if (a_sweep >= 0 && a_sweep <= 1) {
+				const float y = cy + bh * 0.33f - a_sweep * bh * 0.66f;
+				c.Fill(L.X(bx + 8), L.Y(y), L.S(bw - 16), L.S(1.5f), kWhite, 0.55f);
+				c.Fill(L.X(bx + 8), L.Y(y), L.S(bw - 16), L.S(10), kMain, 0.12f);
+			}
+		}
+
+
+		Model Other(float W, float H, float D)
+		{
+			Model       m;
+			const float x = W / 2, z = D / 2;
+			m.Box({ -x, 0, -z }, { x, H, z });
+			m.RectZ(-x * 0.8f, H * 0.1f, x * 0.8f, H * 0.9f, z + 0.01f);  // a front panel
+			m.RectZ(-0.06f, H * 0.5f, 0.06f, H * 0.6f, z + 0.02f);
+			return m;
+		}
+	}
+
+	void DefaultSize(Kind a_kind, float a_size[3])
+	{
+		switch (a_kind) {
+		case Kind::kDoor: a_size[0] = 2.0f, a_size[1] = 2.6f, a_size[2] = 0.3f; break;
+		case Kind::kContainer: a_size[0] = 1.2f, a_size[1] = 0.8f, a_size[2] = 0.7f; break;
+		case Kind::kTerminal: a_size[0] = 0.9f, a_size[1] = 1.4f, a_size[2] = 0.6f; break;
+		default: a_size[0] = 1.0f, a_size[1] = 1.0f, a_size[2] = 1.0f; break;
+		}
+	}
+
+	void DrawWire(Canvas& c, const Layout& L, Kind a_kind, const float a_size[3], float bx, float by, float bw, float bh, float a_angle, float a_build,
+		float a_sweep)
+	{
+		const float W = std::max(0.1f, a_size[0]), H = std::max(0.1f, a_size[1]), D = std::max(0.05f, a_size[2]);
+		Model       m;
+		switch (a_kind) {
+		case Kind::kDoor: m = Door(W, H, D); break;
+		case Kind::kContainer: m = Crate(W, H, D); break;
+		case Kind::kTerminal: m = Terminal(W, H, D); break;
+		default: m = Other(W, H, D); break;
+		}
+		WireOf(c, L, m, W, H, D, bx, by, bw, bh, a_angle, std::clamp(a_build, 0.0f, 1.0f), a_sweep);
+	}
+}

@@ -37,6 +37,10 @@ namespace Hack
 		std::string                                      live;          // the running search, bottom left
 		Prompts                                          prompts;
 		Effects                                          fx;
+		// the model on the right
+		Kind                                             kind = Kind::kOther;
+		float                                            size[3] = { 0, 0, 0 };  // metres; 0 = not known (a typical size is drawn)
+		std::string                                      modelTitle, sizeText;
 	};
 
 	struct MessageScene
