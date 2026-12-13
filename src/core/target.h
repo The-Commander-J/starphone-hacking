@@ -33,6 +33,7 @@ namespace Hack
 		int         level = kUnlocked;
 		float       distM = 0;   // metres from the player
 		float       sizeM[3] = { 0, 0, 0 };  // width, height, depth in metres (the base object's bounds); 0 = not known
+		std::string model;                   // the base object's model path (for the wireframe's shape)
 	};
 
 	// The lock's stored level (as Papyrus GetLockLevel / SetLockLevel count it, Starfield Creation Kit wiki) as a

@@ -1,4 +1,5 @@
 #include "core/app.h"
+#include "core/wire.h"
 
 #include "core/codegrid.h"
 #include "core/util.h"
@@ -560,6 +561,7 @@ namespace Hack
 			s.live = T("LIVE-SCAN AKTIV", "LIVE SCAN ON");
 			s.kind = m_target.kind;
 			for (int i = 0; i < 3; ++i) s.size[i] = m_target.sizeM[i];
+			s.round = m_target.kind == Kind::kDoor && RoundDoor(m_target.model, m_target.sizeM);
 			s.modelTitle = T("MODELL · LIVE", "MODEL · LIVE");
 			if (s.size[0] > 0) {
 				char dims[96];

@@ -268,6 +268,16 @@ namespace GameSide
 				a_target.sizeM[2] = std::min(ex, ey);
 			}
 			Trace("target: bounds {:.2f} x {:.2f} x {:.2f} m (raw scale {})", ex, ey, ez, ref->scale);
+			g_step = "model";
+			const RE::TESModel* model = nullptr;
+			switch (base->GetFormType()) {
+			case RE::FormType::kDOOR: model = static_cast<const RE::TESObjectDOOR*>(base.get()); break;
+			case RE::FormType::kCONT: model = static_cast<const RE::TESObjectCONT*>(base.get()); break;
+			case RE::FormType::kTERM: model = static_cast<const RE::BGSTerminal*>(base.get()); break;
+			default: break;
+			}
+			if (model && !model->model.empty()) a_target.model = model->model.c_str();
+			Trace("target: model \"{}\"", a_target.model);
 		}
 		g_step = "name";
 		if (const char* name = ref->GetDisplayFullName(); name && *name) a_target.name = name;

@@ -11,6 +11,9 @@ namespace Hack
 	void DefaultSize(Kind a_kind, float a_size[3]);
 	// draws the model in the box: a_angle in degrees, a_build 0..1 (edges one after the other), a_sweep 0..1 a scan plane
 	// running up (outside 0..1: none)
-	void DrawWire(Canvas& c, const Layout& L, Kind a_kind, const float a_size[3], float bx, float by, float bw, float bh, float a_angle, float a_build,
-		float a_sweep);
+	// a_round: a door is a round hatch (airlocks)
+	void DrawWire(Canvas& c, const Layout& L, Kind a_kind, const float a_size[3], bool a_round, float bx, float by, float bw, float bh, float a_angle,
+		float a_build, float a_sweep);
+	// whether a door is round: its model's path names a hatch or an airlock, or it is about as wide as high
+	bool RoundDoor(const std::string& a_model, const float a_size[3]);
 }

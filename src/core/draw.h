@@ -41,6 +41,7 @@ namespace Hack
 		Kind                                             kind = Kind::kOther;
 		float                                            size[3] = { 0, 0, 0 };  // metres; 0 = not known (a typical size is drawn)
 		std::string                                      modelTitle, sizeText;
+		bool                                             round = false;  // a round door (hatch)
 	};
 
 	struct MessageScene

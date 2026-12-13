@@ -12,6 +12,7 @@
 
 #include <bit>
 #include "core/util.h"
+#include "core/wire.h"
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #if __has_include(<stb_image_write.h>)
@@ -894,6 +895,11 @@ namespace
 		Save(host.screen, "60_wire_door_build");
 		Tick(app, host, 1600);
 		Save(host.screen, "61_wire_door");
+		game.target = { true, 0x00088B05, "Luftschleuse", Kind::kDoor, kAdvanced, 2.0f, { 2.4f, 2.4f, 0.5f }, "Doors/Ship/AirlockHatch01.nif" };
+		Tick(app, host, 2400);
+		Save(host.screen, "61b_wire_hatch");
+		CHECK(RoundDoor("Doors/Ship/AirlockHatch01.nif", game.target.sizeM));
+		CHECK(!RoundDoor("", (const float[3]){ 2.0f, 2.6f, 0.3f }));
 		game.target = { true, 0x00099C03, "Sicherheitsterminal", Kind::kTerminal, kMaster, 1.6f, { 0.9f, 1.4f, 0.6f } };
 		Tick(app, host, 2400);
 		Save(host.screen, "62_wire_terminal");

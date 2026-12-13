@@ -250,7 +250,7 @@ namespace Hack
 			float size[3] = { s.size[0], s.size[1], s.size[2] };
 			if (size[0] <= 0 || size[1] <= 0 || size[2] <= 0) DefaultSize(s.kind, size);
 			const int age = s.lockAge < 0 ? 100000 : s.lockAge;
-			DrawWire(c, L, s.kind, size, bx, by + 14, bw, bh - 40, angle, float(age) / 1200.0f, age < 1300 ? float(age) / 1300.0f : -1.0f);
+			DrawWire(c, L, s.kind, size, s.round, bx, by + 14, bw, bh - 40, angle, float(age) / 1200.0f, age < 1300 ? float(age) / 1300.0f : -1.0f);
 			Draw::Spaced(c, L, bx + bw / 2 - Draw::SpacedWidth(c, L, s.sizeText, 7.5f, 1.2f) / 2, by + bh - 20, s.sizeText, 7.5f, 1.2f, kDim);
 		}
 		if (!s.warn.empty()) Draw::Text(c, L, 44, y + 4, c.Fit(s.warn, L.F(13), L.S(548)), 13, kAlarm);
