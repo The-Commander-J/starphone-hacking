@@ -302,6 +302,7 @@ namespace Hack
 		m_mini = a_id.empty() ? MakeMiniGame(m_target.kind) : MakeMiniGameById(a_id);
 		if (!m_mini) m_mini = MakeMiniGame(m_target.kind);
 		m_mini->SetLanguage(German());
+		m_manual = !m_test && m_mini->Id() == kManualGame;
 		const uint64_t seed = uint64_t(m_host.Millis()) * 0x9E3779B97F4A7C15ull ^ m_target.formId;
 		m_mini->Start(m_target.level, m_set.timeLimit, seed);
 		m_view = View::kPlay;
@@ -331,7 +332,7 @@ namespace Hack
 				m_unlocked = m_gameIf.Unlock(m_target.formId, m_unlockWhy);
 				m_host.Log(m_unlocked ? "unlocked" : "unlock failed: " + m_unlockWhy);
 			}
-			if (m_set.digipicks && !m_keptPick && m_picks != 0) TakeDigipick();
+			if (m_set.digipicks && !m_keptPick && m_picks != 0 && !m_manual) TakeDigipick();
 		}
 		m_host.Sound(m_won && m_unlocked ? "ok" : "back");
 		m_host.Vibrate(m_won ? 0.3f : 0.6f, m_won ? 0.15f : 0.35f);
@@ -346,7 +347,7 @@ namespace Hack
 	{
 		int want = 0;
 		if (m_shown && m_view != View::kSettings) {
-			if (m_view == View::kPlay) want = m_set.effects || m_intro ? 80 : 250;
+			if (m_view == View::kPlay) want = m_set.effects || m_intro || (m_mini && m_mini->Animating()) ? 80 : 250;
 			else if (m_view == View::kOutro) want = 60;
 			else if (m_view == View::kResult || m_view == View::kTest) want = m_set.effects ? 150 : 0;
 			else if (m_view == View::kNoTarget) want = m_set.effects ? 80 : 150;  // the running search: the radar
@@ -383,8 +384,9 @@ namespace Hack
 				Finish();
 				return;
 			}
+			Ticks();  // a game that moves by itself keeps the fast timer
 			const int sec = m_mini->TimeLeftMs() / 1000;
-			if (!m_set.effects && sec == m_lastSecond && !m_intro && now - m_lastKeyAt > 700) return;  // still: only after a key
+			if (!m_set.effects && sec == m_lastSecond && !m_intro && !m_mini->Animating() && now - m_lastKeyAt > 700) return;  // still: only after a key
 			m_lastSecond = sec;
 		}
 		const bool scanning = m_view == View::kTarget || m_view == View::kNoTarget || m_view == View::kBlocked;
@@ -414,6 +416,7 @@ namespace Hack
 				StartGame();
 				return 1;
 			}
+			if (a_key == kRight) return StartGame(kManualGame), 1;  // the manual way: no digipick
 			if (a_key == kDown) return ShowSettings(), 1;
 			if (a_key == kUp) return ShowTest(), 1;
 			return a_key == kBack ? 0 : 1;
@@ -584,10 +587,12 @@ namespace Hack
 			s.rows.push_back({ T("KOSTEN", "COST"), cost });
 			mini->Start(m_target.level, true, 1);
 			s.rows.push_back({ T("ZEIT", "TIME"), m_set.timeLimit ? std::to_string(mini->TimeMs() / 1000) + " s" : T("ohne Limit", "no limit") });
-			if (m_set.digipicks && m_picks == 0) s.warn = T("Keine Digipicks im Inventar.", "No digipicks in your inventory.");
+			s.rows.push_back({ T("MANUELL", "MANUAL"), T("Datenstrom · ohne Digipick", "Data stream · no digipick") });
+			if (m_set.digipicks && m_picks == 0)
+				s.warn = T("Keine Digipicks im Inventar. Mit → geht es manuell.", "No digipicks in your inventory. → goes in manually.");
 			s.button = T("HACK STARTEN", "START HACK");
-			s.prompts = { { "Enter", T("Starten", "Start") }, { "↑", T("Test", "Test") }, { "↓", T("Einstellungen", "Settings") },
-				{ BackKey(), T("Zurück", "Back") } };
+			s.prompts = { { "Enter", T("Starten", "Start") }, { "→", T("Manuell", "Manual") }, { "↑", T("Test", "Test") },
+				{ "↓", T("Optionen", "Options") }, { BackKey(), T("Zurück", "Back") } };
 			s.lockAge = int(m_host.Millis() - m_lockAt);
 			if (s.lockAge < kLockOnMs) s.panelRight = T("ZIEL ERFASST", "TARGET ACQUIRED");
 			s.live = T("LIVE-SCAN AKTIV", "LIVE SCAN ON");
@@ -638,6 +643,7 @@ namespace Hack
 				const std::string id = g.id;
 				std::string       sub = id == "memdump" ? T("TERMINALS · PASSWORT IM SPEICHER FINDEN", "TERMINALS · FIND THE PASSWORD IN MEMORY") :
 				                        id == "pipes"   ? T("TÜREN · LEITUNGEN DREHEN, STROMKREIS SCHLIESSEN", "DOORS · TURN THE PIPES, CLOSE THE CIRCUIT") :
+				                        id == "datastream" ? T("MANUELL · FRAGMENTE ABGREIFEN, CODE UMSCHREIBEN", "MANUAL · GRAB FRAGMENTS, REWRITE THE CODE") :
 				                                          T("CONTAINER · CODES IN DEN PUFFER", "CONTAINERS · CODES INTO THE BUFFER");
 				s.items.push_back({ mini->Name(de), sub });
 			}

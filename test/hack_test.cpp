@@ -6,6 +6,7 @@
 
 #include "core/app.h"
 #include "core/codegrid.h"
+#include "core/datastream.h"
 #include "core/memdump.h"
 #include "core/pipes.h"
 
@@ -22,6 +23,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <map>
+#include <random>
 #include <string>
 
 using namespace Hack;
@@ -632,6 +634,242 @@ namespace
 		Tick(app, host, 1200);
 		Save(host.screen, "36_scan_radar");
 	}
+	// plays one data stream round through the game's keys; a_waits: time passes between the grabs
+	void PlayStream(MiniGame& g, uint64_t seed, bool a_waits)
+	{
+		std::mt19937 rng{ static_cast<uint32_t>(seed) };
+		for (int grab = 0; grab < 3 && !g.Over(); ++grab) {
+			if (a_waits) g.Elapse(int(rng() % 2500));
+			for (int k : g.WinningKeys()) {
+				g.Key(k, 0);
+				if (k == kEnter) break;
+			}
+		}
+	}
+
+	void TestStream()
+	{
+		std::printf("data stream\n");
+		for (int lvl = 0; lvl < 4; ++lvl)
+			for (uint64_t seed = 1; seed <= 300; ++seed) {
+				const auto cfg = StreamFor(lvl, true);
+				// the wanted fragment is always on screen (one row in three holds it), whenever one looks
+				DataStream d;
+				d.Start(cfg, seed);
+				for (int t = 0; t < 40; ++t) {
+					for (int k = 0; k < 3; ++k) {
+						bool seen = false;
+						for (long r = d.FirstRow(); r < d.FirstRow() + 8; ++r)
+							for (int c = 0; c < 3; ++c) {
+								const auto card = d.CardAt(r, c);
+								const float y = d.RowY(r);
+								if (card.target == k && !card.decoy && y >= DataStream::kTop && y <= DataStream::kBottom - DataStream::kCardH * 0.5f) seen = true;
+							}
+						CHECK(seen);
+					}
+					d.Elapse(int(seed % 7) * 97 + 211);
+				}
+				// no card shows a slot mark, look-alikes differ from the wanted card
+				for (long r = 0; r < 12; ++r)
+					for (int c = 0; c < 3; ++c) {
+						const auto card = d.CardAt(r, c);
+						for (const auto& l : d.CardLines(card)) CHECK(l.find('$') == std::string::npos);
+						if (card.decoy) {
+							DataStream::Card w;
+							w.target = card.target;
+							CHECK(card.tag != d.TargetTag(card.target));
+							CHECK(d.CardLines(card) != d.CardLines(w));
+						}
+					}
+
+				auto g = MakeMiniGameById("datastream");
+				g->SetLanguage(seed % 2 == 0);
+				g->Start(lvl, true, seed);
+				PlayStream(*g, seed, seed % 3 != 0);
+				CHECK(!g->Over());
+				CHECK(g->Goals(true)[0].state == GoalInfo::kDone);
+				g->Elapse(DataStream::kMorphMs);
+				const auto keys = g->WinningKeys();
+				CHECK(!keys.empty());
+				for (int k : keys) g->Key(k, 0);
+				CHECK(!g->Over() && g->Animating());
+				g->Elapse(DataStream::kEndMs);
+				CHECK(g->Over() && g->Won());
+				CHECK(g->Goals(true)[1].state == GoalInfo::kDone);
+			}
+
+		// the program as found does not open the lock; the rights limit the changes
+		{
+			DataStream d;
+			d.Start(StreamFor(3, false), 77);
+			for (int k = 0; k < 3; ++k) {
+				long row = -1;
+				int  col = 0;
+				for (long r = d.FirstRow(); r < d.FirstRow() + 8 && row < 0; ++r)
+					for (int c = 0; c < 3; ++c)
+						if (d.CardAt(r, c).target == k && !d.CardAt(r, c).decoy && d.RowY(r) >= DataStream::kTop && row < 0) row = r, col = c;
+				while (d.SelRow() < row) d.MoveWindow(1, 0);
+				while (d.SelRow() > row) d.MoveWindow(-1, 0);
+				while (d.SelCol() != col) d.MoveWindow(0, col > d.SelCol() ? 1 : -1);
+				CHECK(d.TakeCard() == DataStream::kHit);
+			}
+			CHECK(d.Stage() == DataStream::kMorph);
+			CHECK(!d.Enter());  // keys wait for the change
+			d.Elapse(DataStream::kMorphMs);
+			CHECK(d.Stage() == DataStream::kRewrite);
+			while (d.Cursor() != int(d.Slots().size())) d.Step(1);
+			CHECK(d.Enter());
+			CHECK(d.Ran() && !(d.GoalState(0) == 1 && d.GoalState(1) == 1 && d.GoalState(2) == 1));
+			CHECK(d.RunsLeft() == d.Runs() - 1 && !d.Over());
+			// change every word until the rights are spent
+			int refused = 0;
+			for (std::size_t i = 0; i < d.Slots().size(); ++i) {
+				while (d.Cursor() != int(i)) d.Step(1);
+				d.Enter();
+				d.PopupStep(1);
+				if (!d.Enter()) ++refused, d.ClosePopup();
+			}
+			CHECK(d.Changed() == d.Rights());
+			CHECK(refused == int(d.Slots().size()) - d.Rights());
+			// the last run that fails ends the game
+			while (d.Cursor() != int(d.Slots().size())) d.Step(1);
+			while (d.RunsLeft() > 0 && d.Stage() == DataStream::kRewrite) d.Enter();
+			d.Elapse(DataStream::kEndMs);
+			if (!d.Won()) CHECK(d.Over());
+		}
+		// ICE and wrong grabs cost attempts; the last one ends the round
+		{
+			DataStream d;
+			d.Start(StreamFor(2, true), 9);
+			int wrong = 0;
+			for (long r = 0; r < 60 && !d.Over() && d.Stage() == DataStream::kStream; ++r) {
+				for (int c = 0; c < 3; ++c) {
+					const auto card = d.CardAt(d.SelRow(), c);
+					if (card.ice || (card.target != d.Found()) || card.decoy) {
+						while (d.SelCol() != c) d.MoveWindow(0, c > d.SelCol() ? 1 : -1);
+						const auto g = d.TakeCard();
+						CHECK(g == (card.ice ? DataStream::kIce : DataStream::kWrong));
+						++wrong;
+						break;
+					}
+				}
+				if (d.AttemptsLeft() == 0) break;
+				d.Elapse(int(DataStream::kPitch / StreamFor(2, true).speed) + 5);
+			}
+			CHECK(wrong >= 3 && d.AttemptsLeft() == 0);
+			CHECK(d.Stage() == DataStream::kEnding);
+			d.Elapse(DataStream::kLostMs);
+			CHECK(d.Over() && !d.Won());
+		}
+		// the time runs out
+		{
+			DataStream d;
+			d.Start(StreamFor(1, true), 4);
+			d.Elapse(StreamFor(1, true).time1Ms - 1);
+			CHECK(!d.Over());
+			d.Elapse(2);
+			CHECK(d.Over() && !d.Won());
+		}
+	}
+
+	void TestStreamApp()
+	{
+		std::printf("data stream in the app\n");
+		FakeHost host;
+		FakeGame game;
+		App      app(host, game);
+		app.Start();
+		app.OnEvent(Event{ kOpen, "", 0, 0, "" });
+		Key(app, kUp);
+		Key(app, kDown);
+		Key(app, kDown);
+		Key(app, kDown);
+		Key(app, kRight);
+		Key(app, kRight);
+		Tick(app, host, 160);
+		Save(host.screen, "40_test_menu_stream");
+		Key(app, kEnter);
+		CHECK(app.Mini() && app.Mini()->Id() == "datastream" && app.TestRound() && !app.ManualRound());
+		Tick(app, host, 1100);
+		Save(host.screen, "41_stream_build");
+		Tick(app, host, 1300);
+		Save(host.screen, "42_stream_play");
+		CHECK(host.timers["fx"] == 80);
+		// one grab
+		for (int k : app.Mini()->WinningKeys()) {
+			Key(app, k);
+			if (k == kEnter) break;
+		}
+		Tick(app, host, 160);
+		Save(host.screen, "43_stream_grab");
+		Tick(app, host, 1500);
+		for (int i = 0; i < 2; ++i)
+			for (int k : app.Mini()->WinningKeys()) {
+				Key(app, k);
+				if (k == kEnter) break;
+			}
+		for (int t : { 240, 400, 400, 400, 320, 320, 400 }) {
+			Tick(app, host, t);
+			static int n = 0;
+			Save(host.screen, "44_morph_" + std::to_string(n++));
+		}
+		Tick(app, host, 600);
+		Save(host.screen, "45_rewrite");
+		// the choice for the first word
+		Key(app, kEnter);
+		Key(app, kDown);
+		Tick(app, host, 80);
+		Save(host.screen, "46_rewrite_choice");
+		Key(app, kLeft);
+		// a run with the program as found
+		auto keys = app.Mini()->WinningKeys();
+		const int n = int(keys.size());
+		Key(app, kLeft);
+		Key(app, kEnter);
+		Tick(app, host, 1400);
+		Save(host.screen, "47_rewrite_run_failed");
+		(void)n;
+		for (int k : app.Mini()->WinningKeys()) Key(app, k);
+		Tick(app, host, 480);
+		Save(host.screen, "48_rewrite_run_won");
+		for (int i = 0; i < 30 && app.CurrentView() == App::View::kPlay; ++i) Tick(app, host, 80);
+		Settle(app, host, "49_stream_outro");
+		CHECK(app.CurrentView() == App::View::kResult && app.Unlocked());
+		Tick(app, host, 300);
+		Save(host.screen, "50_stream_result");
+		Key(app, kBack);
+		CHECK(app.CurrentView() == App::View::kTest);
+		Key(app, kBack);
+
+		// the manual way from the target view: → starts the data stream and costs no digipick
+		game.target = { true, 0x00077A01, "Frachtcontainer", Kind::kContainer, kAdvanced, 2.1f };
+		Tick(app, host, 480);
+		Tick(app, host, 1000);
+		CHECK(app.CurrentView() == App::View::kTarget);
+		Save(host.screen, "51_target_manual");
+		host.lastAction.clear();
+		Key(app, kRight);
+		CHECK(app.Mini() && app.Mini()->Id() == "datastream" && app.ManualRound() && !app.TestRound());
+		Tick(app, host, 2000);
+		for (int i = 0; i < 3; ++i)
+			for (int k : app.Mini()->WinningKeys()) {
+				Key(app, k);
+				if (k == kEnter) break;
+			}
+		Tick(app, host, DataStream::kMorphMs + 200);
+		for (int k : app.Mini()->WinningKeys()) Key(app, k);
+		for (int i = 0; i < 30 && app.CurrentView() == App::View::kPlay; ++i) Tick(app, host, 80);
+		Settle(app, host);
+		CHECK(app.CurrentView() == App::View::kResult && game.unlockedId == 0x00077A01);
+		CHECK(host.lastAction.empty());
+		// Enter starts the digipick way as before
+		Key(app, kEnter);
+		Tick(app, host, 1500);
+		if (app.CurrentView() == App::View::kTarget) {
+			Key(app, kEnter);
+			CHECK(app.Mini() && app.Mini()->Id() == "codegrid" && !app.ManualRound());
+		}
+	}
 }
 
 int main(int argc, char** argv)
@@ -648,6 +886,8 @@ int main(int argc, char** argv)
 	TestDump();
 	TestPipes();
 	TestMenu();
+	TestStream();
+	TestStreamApp();
 	std::printf("%d of %d checks failed\n", g_failed, g_checks);
 	return g_failed ? 1 : 0;
 }

@@ -214,6 +214,7 @@ namespace Hack
 
 	std::unique_ptr<MiniGame> MakeMemDumpGame();  // memdump_game.cpp
 	std::unique_ptr<MiniGame> MakePipesGame();    // pipes_game.cpp
+	std::unique_ptr<MiniGame> MakeDataStreamGame();  // datastream_game.cpp
 
 	std::unique_ptr<MiniGame> MakeMiniGame(Kind a_kind)
 	{
@@ -232,6 +233,7 @@ namespace Hack
 		if (a_id == "codegrid") return std::make_unique<CodeGridGame>();
 		if (a_id == "memdump") return MakeMemDumpGame();
 		if (a_id == "pipes") return MakePipesGame();
+		if (a_id == "datastream") return MakeDataStreamGame();
 		return nullptr;
 	}
 }

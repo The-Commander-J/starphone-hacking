@@ -58,6 +58,8 @@ namespace Hack
 		virtual std::string Summary(bool) const { return ""; }
 		// what the last key did, for sounds: "wrong", "bonus" or ""
 		virtual std::string Feedback() const { return ""; }
+		// true while the picture moves by itself (redraws keep running even with effects off)
+		virtual bool Animating() const { return false; }
 		// the play area below the header, as a copy of the state (drawn on the worker)
 		virtual Painter Paint(bool a_de, int a_nowMs) const = 0;
 		virtual Prompts Keys(bool a_de, const std::string& a_backKey) const = 0;
@@ -67,7 +69,7 @@ namespace Hack
 
 	// the game for a kind of object: doors get the conduit grid, terminals the memory dump, the rest the code grid
 	std::unique_ptr<MiniGame> MakeMiniGame(Kind a_kind);
-	// by id ("codegrid", "memdump", "pipes"); nullptr if unknown
+	// by id ("codegrid", "memdump", "pipes", "datastream"); nullptr if unknown
 	std::unique_ptr<MiniGame> MakeMiniGameById(const std::string& a_id);
 	// every game, for the test menu: id and the kind it stands for
 	struct GameEntry
@@ -75,5 +77,8 @@ namespace Hack
 		const char* id;
 		Kind        kind;
 	};
-	inline constexpr GameEntry kGames[] = { { "codegrid", Kind::kContainer }, { "memdump", Kind::kTerminal }, { "pipes", Kind::kDoor } };
+	inline constexpr GameEntry kGames[] = { { "codegrid", Kind::kContainer }, { "memdump", Kind::kTerminal }, { "pipes", Kind::kDoor },
+		{ "datastream", Kind::kOther } };
+	// the manual way in, for any lock and without a digipick
+	inline constexpr const char* kManualGame = "datastream";
 }

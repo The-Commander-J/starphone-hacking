@@ -1,5 +1,11 @@
 StarPhone Hacking („Override“): Hacking-Minispiel für Schlösser, als App für StarPhone Pro Max.
 
+Neu in 0.6.0:
+- Neues Spiel „Datenstrom“: der manuelle Weg für jedes Schloss, ohne Digipick (→ in der Zielansicht, auch im Testmenü)
+- Stufe 1: drei Spalten mit lesbaren Sicherheits-Codefragmenten laufen nach oben; das Fenster läuft mit und springt am Rand zum nächsten Fragment; drei Zielfragmente nacheinander abgreifen; ICE ist rot und mit roten Balken verdeckt, Doppelgänger unterscheiden sich in Kennung und Code
+- Übergang: die drei gefundenen Fragmente kommen aus den Segmenten, reihen sich auf, wachsen zum Programm und entschlüsseln sich
+- Stufe 2 „Code umschreiben“: Wörter im Programm ersetzen, bis ein Probelauf das Schloss öffnet, ohne Alarm und ohne Spur; drei verschiedene Programme (Firewall/Tür, Tresor/ICE, Login/Sperre); Schreibrechte, Probeläufe und Zeit je Stufe
+
 Neu in 0.5.1:
 - Zusammenfassung: nur noch „Beenden“ (Enter oder Zurück) – zurück zum Scan bzw. ins Testmenü; wer das Handy wegsteckt, sieht beim nächsten Öffnen wieder den Scan
 - Speicher-Dump: die Auswahl tippt sich in die Eingabezeile ein

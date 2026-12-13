@@ -29,7 +29,7 @@ Data\SFSE\Plugins\StarPhoneHacking.dll
 
 1. Vor ein verschlossenes Objekt stellen und darauf schauen (bis ca. 4,5 m).
 2. Handy raus, **Override** öffnen. Die App scannt laufend das Blickfeld und erfasst das Ziel von selbst, mit Schlossstufe und was der Versuch kostet.
-3. **Enter** startet den Hack.
+3. **Enter** startet den Hack mit Digipick, **→** den manuellen Weg (Datenstrom, ohne Digipick).
 
 **Code-Raster:** Hole Codes in den Puffer, abwechselnd aus der aktiven Zeile und Spalte. Der erste Code kommt aus der
 obersten Zeile, danach bestimmt jeder Code, wo du als Nächstes wählst. Bilde im Puffer die Sequenzen (sie dürfen sich
@@ -52,12 +52,21 @@ Vier Versuche; mit höchstens zwei Fehlern bleibt der Digipick erhalten.
 Stufe Fortgeschritten auch einer unten, auf Meister drei). Leitungen mit Strom leuchten, Pulse laufen von der Quelle aus. Wer mit wenigen Drehungen
 auskommt (Anzeige „Bonus bis …“), behält den Digipick. Je höher die Stufe, desto größer das Netz.
 
+**Datenstrom (manuell, jedes Schloss, ohne Digipick):** Zwei Stufen.
+1. Drei Spalten mit Code-Fragmenten laufen nach oben. Schiebe das Fenster auf das gesuchte Zielfragment (Kennung und
+   Code oben im Streifen) und greife es mit Enter ab, dreimal nacheinander. ICE (rot verdeckt) und Doppelgänger mit
+   fast gleicher Kennung kosten einen Versuch.
+2. Die drei Fragmente ergeben ein kleines Sicherheitsprogramm. Gepunktet unterstrichene Wörter lassen sich ersetzen
+   (z. B. `CLOSED` → `OPENED`, `OFFICER` → `GUEST`). Ziel: Schloss offen, kein Alarm, keine Spur. Ein Probelauf zeigt
+   Zeile für Zeile, was der Code tut. Schreibrechte (gleichzeitig geänderte Wörter) und Probeläufe sind begrenzt.
+
 | Ansicht | Tasten |
 |---|---|
-| Ziel | Der Scan läuft von selbst mit; Enter startet, ↑ Testmenü, ↓ Einstellungen, Zurück verlässt die App |
+| Ziel | Der Scan läuft von selbst mit; Enter startet, → manuell (Datenstrom), ↑ Testmenü, ↓ Einstellungen, Zurück verlässt die App |
 | Code-Raster | ← → bzw. ↑ ↓ wählen in der aktiven Zeile / Spalte, Enter übernimmt, Zurück trennt (mit Rückfrage) |
 | Speicher-Dump | ← → ↑ ↓ bewegen (Wörter werden als Ganzes gewählt), Enter gibt ein, Zurück trennt |
 | Leitungsnetz | ← → ↑ ↓ wählen ein Feld, Enter dreht es im Uhrzeigersinn, Zurück trennt |
+| Datenstrom | Stufe 1: ← → ↑ ↓ Fenster, Enter greift ab. Stufe 2: ← → ↑ ↓ Wort, Enter öffnet die Auswahl (↑ ↓, Enter setzt ein, ← bricht ab) bzw. startet den Probelauf |
 | Testmenü | ↑ ↓ Spiel, ← → Schlossstufe, Enter startet eine Testrunde (ohne Ziel, öffnet nichts, kostet nichts) |
 | Ergebnis | Enter oder Zurück beendet und führt zurück zum Scan (bzw. ins Testmenü) |
 
