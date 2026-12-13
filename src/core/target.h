@@ -68,5 +68,13 @@ namespace Hack
 		virtual bool FindTarget(Target& a_target) = 0;
 		// unlocks the reference; false with a reason if it is gone or cannot be unlocked
 		virtual bool Unlock(uint32_t a_formId, std::string& a_why) = 0;
+		// digipicks in the player's inventory; -1 not known
+		virtual int Digipicks() { return -1; }
+		// takes one digipick from the player; false with a reason
+		virtual bool TakeDigipick(std::string& a_why)
+		{
+			a_why = "not available";
+			return false;
+		}
 	};
 }

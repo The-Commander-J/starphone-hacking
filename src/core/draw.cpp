@@ -230,10 +230,16 @@ namespace Hack
 			y += 34;
 		}
 		if (!s.warn.empty()) Draw::Text(c, L, 44, y + 4, c.Fit(s.warn, L.F(13), L.S(548)), 13, kAlarm);
-		if (!s.button.empty()) {
-			const float bw = Draw::SpacedWidth(c, L, s.button, 12, 1.5f) + 32;
-			Draw::Chamfer(c, L, 44, 428, bw, 36, 8, kMain, kWhite);
-			Draw::Spaced(c, L, 60, 438, s.button, 12, 1.5f, kWhite);
+		float bx = 44;
+		for (int i = 0; i < 2; ++i) {
+			const std::string& b = i == 0 ? s.button : s.button2;
+			if (b.empty()) continue;
+			const bool  sel = s.selected == i;
+			const bool  off = i == 0 && s.buttonOff;
+			const float bw = Draw::SpacedWidth(c, L, b, 12, 1.5f) + 32;
+			Draw::Chamfer(c, L, bx, 428, bw, 36, 8, sel ? kMain : kSlotFill, sel ? kWhite : kEdge);
+			Draw::Spaced(c, L, bx + 16, 438, b, 12, 1.5f, off ? kDim : (sel ? kWhite : kMainLight));
+			bx += bw + 14;
 		}
 		LiveMark(c, L, 44, 474, s.fx.tMs, s.live);
 		Draw::SignalBars(c, L, 600, 480, s.fx.tMs);

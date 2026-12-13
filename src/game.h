@@ -14,10 +14,14 @@ namespace GameSide
 	public:
 		bool FindTarget(Hack::Target& a_target) override;
 		bool Unlock(uint32_t a_formId, std::string& a_why) override;
+		int  Digipicks() override;
+		bool TakeDigipick(std::string& a_why) override;
 
 		// the work, without the guard (public for the guard's callbacks)
 		bool FindTargetUnguarded(Hack::Target& a_target);
 		bool UnlockUnguarded(uint32_t a_formId, std::string& a_why);
+		int  DigipicksUnguarded();
+		bool TakeDigipickUnguarded(std::string& a_why);
 
 		// a line for the log; the lines of a search are written only when its result changed (the app scans often)
 		template <class... A>

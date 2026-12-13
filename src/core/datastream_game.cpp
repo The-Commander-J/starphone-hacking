@@ -119,13 +119,13 @@ namespace Hack
 			const Rgb edge = k.ice ? (k.chosen ? Rgb{ 255, 140, 160 } : Rgb{ 200, 50, 80 }) : (k.chosen || k.lay > 0 ? kEdge : kEdgeDim);
 			Draw::Chamfer(c, L, k.x, k.y, k.w, k.h, Lerp(8, 10, k.lay), k.ice ? Rgb{ 40, 10, 20 } : kRowFill, edge, 0.95f);
 			if (k.lay > 0) c.Fill(L.X(k.x), L.Y(k.y + 8), L.S(3), L.S(std::max(1.0f, k.h - 16)), kEdge, k.lay);
-			const float tagSize = Lerp(12, 15, k.lay);
-			Draw::Text(c, L, k.x + Lerp(8, 12, k.lay), k.y + Lerp(5, 7, k.lay), k.tag, tagSize, k.ice ? Rgb{ 255, 90, 120 } : kMainLight);
+			const float tagSize = Lerp(13, 15, k.lay);
+			Draw::Text(c, L, k.x + Lerp(9, 12, k.lay), k.y + Lerp(5, 7, k.lay), k.tag, tagSize, k.ice ? Rgb{ 255, 90, 120 } : kMainLight);
 			if (k.lay > 0.5f) Draw::Spaced(c, L, k.x + 12, k.y + 30, k.name, 7, 1, kMicro, (k.lay - 0.5f) * 2);
 			if (k.lay < 0.5f && k.w > 120 && !k.name.empty())
 				Draw::Spaced(c, L, k.x + k.w - 50, k.y + 8, k.name, 6.5f, 0.6f, kMicro, 1 - k.lay * 2);
-			const float fs = Lerp(7.2f, 12, k.lay), lh = Lerp(10, 18.5f, k.lay);
-			const float ox = k.x + Lerp(8, 120, k.lay), oy = k.y + Lerp(24, 8, k.lay), maxX = k.x + k.w - 6;
+			const float fs = Lerp(8.8f, 12, k.lay), lh = Lerp(12.5f, 18.5f, k.lay);
+			const float ox = k.x + Lerp(9, 120, k.lay), oy = k.y + Lerp(25, 8, k.lay), maxX = k.x + k.w - 6;
 			if (k.textAlpha > 0.02f && oy + 3 * lh + fs <= k.y + k.h + 2)
 				for (std::size_t l = 0; l < a_lines.size(); ++l) {
 					const float ly = oy + float(l) * lh;
@@ -149,9 +149,9 @@ namespace Hack
 		{
 			const int th = std::max(2, L.S(3));
 			const float vis = sh - std::max(0.0f, top - sy);
-			if (vis > 0) c.Fill(L.X(sx - 4), L.Y(std::max(top, sy)), L.S(sw + 8), L.S(vis), kMain, 0.14f);
+			if (vis > 0) c.Fill(L.X(sx - 2), L.Y(std::max(top, sy)), L.S(sw + 4), L.S(vis), kMain, 0.14f);
 			for (int side = 0; side < 2; ++side) {
-				const float bx = side == 0 ? sx - 11 : sx + sw + 8;
+				const float bx = side == 0 ? sx - 6 : sx + sw + 3;
 				const float y0 = std::max(top, sy);
 				if (sy + sh <= top) break;
 				c.Fill(L.X(bx), L.Y(y0), th, L.S(sy + sh - y0), kWhite);
@@ -229,7 +229,7 @@ namespace Hack
 				}
 			}
 			c.NoClip();
-			if (a_fade <= 0 && d.Stage() == DS::kStream) Window(c, L, DS::ColX(d.SelCol()), selY - 5, DS::kColW, DS::kCardH + 10, DS::kTop);
+			if (a_fade <= 0 && d.Stage() == DS::kStream) Window(c, L, DS::ColX(d.SelCol()), selY - 2, DS::kColW, DS::kCardH + 4, DS::kTop);
 			if (a_fade > 0) c.Fill(L.X(26), L.Y(DS::kTop), L.S(584), L.S(DS::kBottom - DS::kTop), kBg, std::min(0.88f, a_fade));
 		}
 
@@ -396,7 +396,7 @@ namespace Hack
 				const float p2 = Ease(Part(a, 1050 + i * 110, 650));  // small -> large
 				if (a < from) continue;
 				const float sx = 372 + float(i) * 46, sy = 86, sw = 42, sh = 26;
-				const float mx = DS::ColX(i), my = 270, mw = DS::kColW, mh = DS::kCardH;
+				const float mx = DS::ColX(i), my = 262, mw = DS::kColW, mh = DS::kCardH;
 				const float bx = 34, by = 164 + float(i) * 96, bw = 568, bh = 88;
 				CardLook    k;
 				k.x = Lerp(Lerp(sx, mx, p1), bx, p2), k.y = Lerp(Lerp(sy, my, p1), by, p2);
@@ -435,7 +435,7 @@ namespace Hack
 			// the build-up: the boxes unfold, the columns run in one after the other
 			if (!b.Done(kBuildMs)) {
 				for (int col = 0; col < 3; ++col)
-					Draw::Reveal(c, L, DataStream::ColX(col) - 12, DataStream::kTop, DataStream::kColW + 24, DataStream::kBottom - DataStream::kTop,
+					Draw::Reveal(c, L, DataStream::ColX(col) - 3, DataStream::kTop, DataStream::kColW + 6, DataStream::kBottom - DataStream::kTop,
 						b.P(420 + col * 160, 420), true, true);
 				Draw::Reveal(c, L, 24, 132, 588, 360, b.P(120, 320), true);
 				Draw::Reveal(c, L, 24, 60, 330, 66, b.P(0, 280), false);

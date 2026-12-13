@@ -6,6 +6,7 @@
 // No drawing here (see datastream_game.cpp).
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 #include <random>
 #include <string>
@@ -36,7 +37,9 @@ namespace Hack
 		enum NoteKind { kGood, kWarn, kBad, kSkip };
 
 		// the stream's geometry, in design units (the play area of a 636 x 500 page)
-		static constexpr float kTop = 164, kBottom = 486, kCardH = 70, kPitch = 78, kColW = 176, kColGap = 10, kLeft = 36;
+		static constexpr float kTop = 164, kBottom = 486, kCardH = 84, kPitch = 88, kColW = 188, kColGap = 6, kLeft = 30;
+		// the columns move in short steps and stand still in between, so the text stays sharp (no smearing on the phone)
+		static constexpr float kStep = 11;
 		static constexpr int   kMorphMs = 2600;  // the found fragments become the program
 		static constexpr int   kEndMs = 1400;    // a test run plays out before the game ends
 		static constexpr int   kLostMs = 600;    // the last wrong grab flashes before the game ends
@@ -77,7 +80,7 @@ namespace Hack
 		void MoveWindow(int a_dRow, int a_dCol);
 		Grab TakeCard();
 		Card CardAt(long a_row, int a_col) const;
-		float RowY(long a_row) const { return kTop + 6 + float(a_row) * kPitch - m_scroll; }
+		float RowY(long a_row) const { return kTop + 4 + float(a_row) * kPitch - std::floor(m_scroll / kStep) * kStep; }
 		long  FirstRow() const;  // the first row (partly) on screen
 		long  SelRow() const { return m_selRow; }
 		int   SelCol() const { return m_selCol; }

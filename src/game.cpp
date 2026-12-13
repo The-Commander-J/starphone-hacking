@@ -326,4 +326,97 @@ namespace GameSide
 		lock->SetLocked(false);
 		return true;
 	}
+
+	// ---- digipicks: counted in the player's inventory and taken with the game's own script function, so the app needs
+	// no StarPhone permission for them ----
+
+	constexpr uint32_t kDigipickId = 0x0000000A;
+
+	int StarfieldGame::Digipicks()
+	{
+		const int r = Guarded([](void* a) -> int { return static_cast<StarfieldGame*>(a)->DigipicksUnguarded(); }, this);
+		if (r == -1000) {
+			REX::ERROR("digipicks: crashed at \"{}\"", static_cast<const char*>(g_step));
+			return -1;
+		}
+		return r;
+	}
+
+	int StarfieldGame::DigipicksUnguarded()
+	{
+		g_step = "digipicks: player";
+		auto* player = RE::PlayerCharacter::GetSingleton();
+		if (!player) return -1;
+		g_step = "digipicks: inventory";
+		int count = 0;
+		player->ForEachInventoryItem([&](const RE::BGSInventoryItem& a_item) {
+			if (a_item.object && a_item.object->GetFormID() == kDigipickId)
+				for (const auto& st : a_item.stacks) count += int(st.count);
+			return RE::BSContainer::ForEachResult::kContinue;
+		});
+		return count;
+	}
+
+	struct TakeCtx
+	{
+		StarfieldGame* self;
+		std::string*   why;
+	};
+
+	bool StarfieldGame::TakeDigipick(std::string& a_why)
+	{
+		TakeCtx   ctx{ this, &a_why };
+		const int r = Guarded([](void* a) -> int {
+			auto* c = static_cast<TakeCtx*>(a);
+			return c->self->TakeDigipickUnguarded(*c->why) ? 1 : 0;
+		}, &ctx);
+		if (r == -1000) {
+			REX::ERROR("digipick: crashed at \"{}\"", static_cast<const char*>(g_step));
+			a_why = "crash";
+			return false;
+		}
+		return r == 1;
+	}
+
+	bool StarfieldGame::TakeDigipickUnguarded(std::string& a_why)
+	{
+		g_step = "digipick: forms";
+		auto* player = RE::PlayerCharacter::GetSingleton();
+		auto* pick = RE::TESForm::LookupByID<RE::TESObjectMISC>(kDigipickId);
+		if (!player || !pick) {
+			a_why = "no player or no digipick form";
+			return false;
+		}
+		g_step = "digipick: script";
+		auto* game = RE::GameVM::GetSingleton();
+		auto* vm = game ? game->GetVM() : nullptr;
+		if (!vm) {
+			a_why = "no script VM";
+			return false;
+		}
+		RE::BSScript::Variable self;
+		RE::BSScript::PackVariable(self, static_cast<const RE::TESObjectREFR*>(player));
+		if (!self.is<RE::BSScript::Object>()) {
+			a_why = "player not bound";
+			return false;
+		}
+		RE::BSScript::Variable item;
+		RE::BSScript::PackVariable(item, static_cast<const RE::TESObjectMISC*>(pick));
+		const auto object = RE::BSScript::get<RE::BSScript::Object>(self);
+		const RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
+		// ObjectReference.RemoveItem(Form akItemToRemove, int aiCount, bool abSilent, ObjectReference akOtherContainer)
+		const bool ok = vm->DispatchMethodCall(object, "RemoveItem",
+			[item](RE::BSScrapArray<RE::BSScript::Variable>& a_args) {
+				a_args.resize(4);
+				a_args[0] = item;
+				a_args[1] = 1;
+				a_args[2] = false;  // show the game's own "removed" message
+				a_args[3] = nullptr;
+				return true;
+			},
+			none, 0);
+		REX::INFO("digipick: RemoveItem {}", ok ? "queued" : "not possible");
+		if (!ok) a_why = "script call failed";
+		return ok;
+	}
 }

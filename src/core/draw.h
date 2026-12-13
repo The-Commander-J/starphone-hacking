@@ -29,7 +29,9 @@ namespace Hack
 		std::string                                      panelTitle, panelRight;
 		std::string                                      name, sub;  // the target card
 		std::vector<std::pair<std::string, std::string>> rows;       // label, value
-		std::string                                      button;
+		std::string                                      button, button2;  // start (digipick) and the manual way
+		int                                              selected = 0;     // the chosen button
+		bool                                             buttonOff = false;  // start not possible (no digipicks)
 		std::string                                      warn;       // red line (no digipicks ...)
 		int                                              lockAge = -1;  // ms since the target was found (lock-on), -1 none
 		std::string                                      live;          // the running search, bottom left

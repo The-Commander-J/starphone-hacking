@@ -19,7 +19,7 @@
 namespace Hack
 {
 	inline constexpr const char* kAppId = "commanderj.hacking";
-	inline constexpr const char* kVersion = "0.6.0";
+	inline constexpr const char* kVersion = "0.6.1";
 	inline constexpr int         kScanMs = 400;     // the running search, every ... ms
 	inline constexpr int         kLockOnMs = 800;   // the lock-on animation
 
@@ -116,7 +116,6 @@ namespace Hack
 		void LoadSettings();
 		void SaveSettings();
 		void FetchPicks();
-		void ReadPicks(bool a_ok, const std::string& a_json);
 
 		Host&                     m_host;
 		Hack::Game&               m_gameIf;
@@ -132,7 +131,7 @@ namespace Hack
 		int                       m_tickMs = 0;
 		bool                      m_intro = false;
 		int                       m_picks = -1;  // digipicks carried, -1 not known
-		std::string               m_pickId;
+		int                       m_button = 0;  // the target view's buttons: 0 start (digipick), 1 manual
 		bool                      m_won = false, m_unlocked = false, m_keptPick = false, m_tookPick = false;
 		std::string               m_unlockWhy;
 		int                       m_sessionMs = 0;

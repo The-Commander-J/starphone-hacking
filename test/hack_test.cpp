@@ -109,6 +109,17 @@ namespace
 		Target   target;
 		bool     locked = true;
 		uint32_t unlockedId = 0;
+		int      picks = 3, taken = 0;
+		int      Digipicks() override { return picks; }
+		bool     TakeDigipick(std::string& why) override
+		{
+			if (picks <= 0) {
+				why = "none";
+				return false;
+			}
+			--picks, ++taken;
+			return true;
+		}
 		bool FindTarget(Target& t) override
 		{
 			t = target;
@@ -256,8 +267,6 @@ namespace
 		game.target = { true, 0x0004F2A1, "Laborschrank", Kind::kContainer, kAdvanced, 2.4f };
 		Tick(app, host, 480);
 		CHECK(app.CurrentView() == App::View::kTarget);
-		CHECK(host.fetched == "inventory:MISC");
-		app.OnEvent(Event{ kFetch, "picks", 0, 1, R"([{"id":"0000000A","name":"Digipick","type":"MISC","count":3},{"id":"00012345","name":"Klemmbrett","type":"MISC","count":1}])" });
 		CHECK(app.Digipicks() == 3);
 		Save(host.screen, "3a_lock_on");
 		Tick(app, host, 160);
@@ -297,7 +306,7 @@ namespace
 		CHECK(app.CurrentView() == App::View::kResult);
 		CHECK(game.unlockedId == 0x0004F2A1);
 		CHECK(app.Unlocked());
-		CHECK(host.lastAction.empty());  // the bonus keeps the digipick
+		CHECK(game.taken == 0 && host.lastAction.empty());  // the bonus keeps the digipick; no app permission used
 		Tick(app, host, 300);
 		Save(host.screen, "7_result_won");
 
@@ -310,8 +319,7 @@ namespace
 		CHECK(host.dialogTag == "disconnect");
 		app.OnEvent(Event{ kDialog, "disconnect", 0, 0, "" });
 		CHECK(app.CurrentView() == App::View::kResult);
-		CHECK(host.lastAction == "take_item");
-		CHECK(host.lastArgs.find("0000000A") != std::string::npos);
+		CHECK(game.taken == 1 && host.lastAction.empty());
 		CHECK(app.Digipicks() == 2);
 		Tick(app, host, 300);
 		Save(host.screen, "8_result_lost");
@@ -338,7 +346,8 @@ namespace
 
 		// no digipicks: Enter does not start
 		Key(app, kEnter);
-		app.OnEvent(Event{ kFetch, "picks", 0, 1, R"([{"id":"00012345","name":"Klemmbrett","type":"MISC","count":1}])" });
+		game.picks = 0;
+		Tick(app, host, 480);
 		CHECK(app.Digipicks() == 0);
 		Key(app, kEnter);
 		CHECK(app.CurrentView() == App::View::kTarget);
@@ -371,7 +380,7 @@ namespace
 		game.target = { true, 0x000A0B0C, "Waffenkiste", Kind::kContainer, kMaster, 1.6f };
 		app.OnEvent(Event{ kLink, "picks:1", 0, 0, "" });
 		app.OnEvent(Event{ kLink, "settings-back", 0, 0, "" });
-		app.OnEvent(Event{ kFetch, "picks", 0, 1, R"([{"id":"A","name":"Digipick","count":5}])" });
+		game.picks = 5;
 		Key(app, kEnter);
 		Tick(app, host, 1200);
 		host.w = 1332, host.h = 990;
@@ -847,8 +856,11 @@ namespace
 		Tick(app, host, 1000);
 		CHECK(app.CurrentView() == App::View::kTarget);
 		Save(host.screen, "51_target_manual");
-		host.lastAction.clear();
+		const int taken = game.taken;
 		Key(app, kRight);
+		Tick(app, host, 160);
+		Save(host.screen, "51b_target_manual_chosen");
+		Key(app, kEnter);
 		CHECK(app.Mini() && app.Mini()->Id() == "datastream" && app.ManualRound() && !app.TestRound());
 		Tick(app, host, 2000);
 		for (int i = 0; i < 3; ++i)
@@ -861,11 +873,12 @@ namespace
 		for (int i = 0; i < 30 && app.CurrentView() == App::View::kPlay; ++i) Tick(app, host, 80);
 		Settle(app, host);
 		CHECK(app.CurrentView() == App::View::kResult && game.unlockedId == 0x00077A01);
-		CHECK(host.lastAction.empty());
+		CHECK(game.taken == taken);
 		// Enter starts the digipick way as before
 		Key(app, kEnter);
 		Tick(app, host, 1500);
 		if (app.CurrentView() == App::View::kTarget) {
+			Key(app, kLeft);
 			Key(app, kEnter);
 			CHECK(app.Mini() && app.Mini()->Id() == "codegrid" && !app.ManualRound());
 		}

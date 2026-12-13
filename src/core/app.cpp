@@ -171,59 +171,21 @@ namespace Hack
 		m_host.SetPage(p);
 	}
 
-	// ---- digipicks (the phone's inventory answer) ----
+	// ---- digipicks (read and taken in the game itself: no app permission needed) ----
 
 	void App::FetchPicks()
 	{
-		if (!m_set.digipicks) return;
-		if (!m_host.Fetch("inventory:MISC", "picks")) m_picks = -1;
-	}
-
-	void App::ReadPicks(bool a_ok, const std::string& a_json)
-	{
-		if (!a_ok) {
-			m_host.Log("digipicks: inventory not read (" + a_json.substr(0, 120) + ")");
-			m_picks = -1;
-			return;
-		}
-		const auto j = nlohmann::json::parse(a_json, nullptr, false);
-		const nlohmann::json* rows = &j;
-		if (j.is_object())
-			for (const char* k : { "items", "rows" })
-				if (j.contains(k) && j[k].is_array()) rows = &j[k];
-		if (!rows->is_array()) {
-			m_picks = -1;
-			return;
-		}
-		auto norm = [](std::string id) {
-			for (auto& ch : id) ch = char(std::toupper(static_cast<unsigned char>(ch)));
-			if (id.rfind("0X", 0) == 0) id = id.substr(2);
-			id.erase(0, std::min(id.find_first_not_of('0'), id.size()));
-			return id;
-		};
-		int count = 0;
-		for (const auto& r : *rows) {
-			if (!r.is_object()) continue;
-			const std::string id = r.contains("id") && r["id"].is_string() ? r["id"].get<std::string>() : std::string();
-			const std::string name = r.contains("name") && r["name"].is_string() ? Lower(r["name"].get<std::string>()) : std::string();
-			if (norm(id) != "A" && name.find("digipick") == std::string::npos) continue;
-			int n = 1;
-			for (const char* k : { "count", "n", "amount" })
-				if (r.contains(k) && r[k].is_number()) n = r[k].get<int>();
-			count += n;
-			m_pickId = id;
-		}
-		m_picks = count;
-		m_host.Log("digipicks: " + std::to_string(count));
+		m_picks = m_gameIf.Digipicks();
 	}
 
 	void App::TakeDigipick()
 	{
-		const std::string id = m_pickId.empty() ? "0000000A" : m_pickId;
-		const int         r = m_host.Action("take_item", "{ \"id\": " + Json(id) + ", \"count\": 1 }", "take");
-		if (r == -2) m_host.Log("digipick: taking it is not allowed (App permissions)");
-		m_tookPick = r == 0;
-		if (m_picks > 0) --m_picks;
+		std::string why;
+		const int   before = m_picks;
+		m_tookPick = m_gameIf.TakeDigipick(why);
+		m_host.Log(m_tookPick ? std::string("digipick taken") : "digipick not taken: " + why);
+		// the game removes it a moment later (script): count it down now, the next scan reads the real number
+		if (m_tookPick && before > 0) m_picks = before - 1;
 	}
 
 	// ---- flow ----
@@ -242,12 +204,14 @@ namespace Hack
 		m_lockAt = found ? m_screenStart : -100000;
 		m_misses = 0;
 		FetchPicks();
+		m_button = m_set.digipicks && m_picks == 0 ? 1 : 0;
 		Show();
 	}
 
 	void App::Rescan()
 	{
 		m_lastScan = m_host.Millis();
+		FetchPicks();
 		Target     t;
 		const bool found = m_gameIf.FindTarget(t) && t.found;
 		if (found && m_target.found && t.formId == m_target.formId) {
@@ -266,6 +230,7 @@ namespace Hack
 		m_misses = 0;
 		m_target = t;
 		m_view = Hackable(t.level) ? View::kTarget : View::kBlocked;
+		m_button = m_set.digipicks && m_picks == 0 ? 1 : 0;
 		m_lockAt = m_host.Millis();
 		m_host.Sound("move");
 		m_host.Vibrate(0.15f, 0.08f);
@@ -409,6 +374,7 @@ namespace Hack
 		switch (m_view) {
 		case View::kTarget:
 			if (a_key == kEnter) {
+				if (m_button == 1) return StartGame(kManualGame), 1;  // the manual way: no digipick
 				if (m_set.digipicks && m_picks == 0) {
 					m_host.Sound("back");
 					return 1;
@@ -416,7 +382,12 @@ namespace Hack
 				StartGame();
 				return 1;
 			}
-			if (a_key == kRight) return StartGame(kManualGame), 1;  // the manual way: no digipick
+			if (a_key == kLeft || a_key == kRight) {
+				m_button = a_key == kRight ? 1 : 0;
+				m_host.Sound("move");
+				Redraw();
+				return 1;
+			}
 			if (a_key == kDown) return ShowSettings(), 1;
 			if (a_key == kUp) return ShowTest(), 1;
 			return a_key == kBack ? 0 : 1;
@@ -519,15 +490,6 @@ namespace Hack
 		case kTimer:
 			if (t == "fx" && m_shown) Tick();
 			return 0;
-		case kFetch:
-			if (t == "picks") {
-				ReadPicks(ev.value != 0, ev.text);
-				if (m_shown && m_view == View::kTarget) Redraw();
-			}
-			return 0;
-		case kAction:
-			if (t == "take") m_host.Log(std::string("digipick taken: ") + (ev.value ? "yes" : "no (" + ev.text + ")"));
-			return 0;
 		default: return 0;
 		}
 	}
@@ -581,17 +543,16 @@ namespace Hack
 			}
 			s.rows.push_back({ T("SCHLOSS", "LOCK"), lvl });
 			s.rows.push_back({ "SECURITY", mini->Name(de) });
-			std::string cost = !m_set.digipicks ? T("Keine", "None") :
-			                   T("1 Digipick pro Versuch", "1 digipick per try") +
-			                       (m_picks >= 0 ? T(" · du hast ", " · you carry ") + std::to_string(m_picks) : std::string());
-			s.rows.push_back({ T("KOSTEN", "COST"), cost });
+			s.rows.push_back({ T("KOSTEN", "COST"), !m_set.digipicks ? T("Keine", "None") : T("1 Digipick pro Versuch", "1 digipick per try") });
+			s.rows.push_back({ "DIGIPICKS", m_picks < 0 ? T("unbekannt", "unknown") : std::to_string(m_picks) + T(" im Inventar", " in your inventory") });
 			mini->Start(m_target.level, true, 1);
 			s.rows.push_back({ T("ZEIT", "TIME"), m_set.timeLimit ? std::to_string(mini->TimeMs() / 1000) + " s" : T("ohne Limit", "no limit") });
-			s.rows.push_back({ T("MANUELL", "MANUAL"), T("Datenstrom · ohne Digipick", "Data stream · no digipick") });
-			if (m_set.digipicks && m_picks == 0)
-				s.warn = T("Keine Digipicks im Inventar. Mit → geht es manuell.", "No digipicks in your inventory. → goes in manually.");
+			s.buttonOff = m_set.digipicks && m_picks == 0;
+			if (s.buttonOff) s.warn = T("Keine Digipicks im Inventar. Manuell geht es ohne.", "No digipicks in your inventory. The manual way needs none.");
 			s.button = T("HACK STARTEN", "START HACK");
-			s.prompts = { { "Enter", T("Starten", "Start") }, { "→", T("Manuell", "Manual") }, { "↑", T("Test", "Test") },
+			s.button2 = T("MANUELL", "MANUAL");
+			s.selected = m_button;
+			s.prompts = { { "← →", T("Auswahl", "Choose") }, { "Enter", T("Starten", "Start") }, { "↑", T("Test", "Test") },
 				{ "↓", T("Optionen", "Options") }, { BackKey(), T("Zurück", "Back") } };
 			s.lockAge = int(m_host.Millis() - m_lockAt);
 			if (s.lockAge < kLockOnMs) s.panelRight = T("ZIEL ERFASST", "TARGET ACQUIRED");
@@ -612,6 +573,7 @@ namespace Hack
 					"Look at a locked door, terminal or container a few metres away. The app picks it up by itself.");
 				s.scanLabel = T("SCANNE BLICKFELD", "SCANNING VIEW");
 				s.lines = { T("Reichweite bis 4,5 m", "Range up to 4.5 m") };
+				if (m_picks >= 0) s.lines.push_back(T("Digipicks im Inventar: ", "Digipicks in your inventory: ") + std::to_string(m_picks));
 			} else {
 				s.bad = true;
 				s.panelTitle = T("GESPERRT", "BLOCKED");

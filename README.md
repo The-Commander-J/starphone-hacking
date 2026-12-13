@@ -29,7 +29,7 @@ Data\SFSE\Plugins\StarPhoneHacking.dll
 
 1. Vor ein verschlossenes Objekt stellen und darauf schauen (bis ca. 4,5 m).
 2. Handy raus, **Override** öffnen. Die App scannt laufend das Blickfeld und erfasst das Ziel von selbst, mit Schlossstufe und was der Versuch kostet.
-3. **Enter** startet den Hack mit Digipick, **→** den manuellen Weg (Datenstrom, ohne Digipick).
+3. Mit ← → zwischen **Hack starten** (mit Digipick) und **Manuell** (Datenstrom, ohne Digipick) wählen, **Enter** startet.
 
 **Code-Raster:** Hole Codes in den Puffer, abwechselnd aus der aktiven Zeile und Spalte. Der erste Code kommt aus der
 obersten Zeile, danach bestimmt jeder Code, wo du als Nächstes wählst. Bilde im Puffer die Sequenzen (sie dürfen sich
@@ -62,7 +62,7 @@ auskommt (Anzeige „Bonus bis …“), behält den Digipick. Je höher die Stuf
 
 | Ansicht | Tasten |
 |---|---|
-| Ziel | Der Scan läuft von selbst mit; Enter startet, → manuell (Datenstrom), ↑ Testmenü, ↓ Einstellungen, Zurück verlässt die App |
+| Ziel | Der Scan läuft von selbst mit; ← → wählt „Hack starten“ oder „Manuell“, Enter startet, ↑ Testmenü, ↓ Einstellungen, Zurück verlässt die App |
 | Code-Raster | ← → bzw. ↑ ↓ wählen in der aktiven Zeile / Spalte, Enter übernimmt, Zurück trennt (mit Rückfrage) |
 | Speicher-Dump | ← → ↑ ↓ bewegen (Wörter werden als Ganzes gewählt), Enter gibt ein, Zurück trennt |
 | Leitungsnetz | ← → ↑ ↓ wählen ein Feld, Enter dreht es im Uhrzeigersinn, Zurück trennt |
@@ -87,7 +87,7 @@ Meister). Mit `unlock` wieder öffnen, Digipicks mit `player.additem 0000000A 5`
 
 - Die Sicherheits-Fertigkeit wird noch nicht geprüft: Jede Stufe bis Meister ist hackbar, nur schwieriger.
 - Kein Einbruch, keine EP: Das Aufschließen über die App meldet keine Straftat und gibt keine Erfahrung.
-- Der Digipick wird über das Handy genommen (*take_item*). Das Handy fragt beim ersten Mal nach der Erlaubnis.
+- Digipicks werden direkt im Spiel gezählt und mit der Spielfunktion RemoveItem abgezogen; eine App-Erlaubnis ist nicht nötig.
 - Alle Objektarten nutzen das Code-Raster. Je Art ein eigenes Minispiel ist vorbereitet (`MakeMiniGame` in
   `src/core/codegrid_game.cpp`).
 
