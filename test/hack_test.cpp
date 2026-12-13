@@ -899,7 +899,8 @@ namespace
 		Tick(app, host, 2400);
 		Save(host.screen, "61b_wire_hatch");
 		CHECK(RoundDoor("Doors/Ship/AirlockHatch01.nif", game.target.sizeM));
-		CHECK(!RoundDoor("", (const float[3]){ 2.0f, 2.6f, 0.3f }));
+		const float tall[3] = { 2.0f, 2.6f, 0.3f };
+		CHECK(!RoundDoor("", tall));
 		game.target = { true, 0x00099C03, "Sicherheitsterminal", Kind::kTerminal, kMaster, 1.6f, { 0.9f, 1.4f, 0.6f } };
 		Tick(app, host, 2400);
 		Save(host.screen, "62_wire_terminal");
