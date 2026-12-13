@@ -582,10 +582,10 @@ namespace Hack
 				s.panelTitle = T("SCAN LÄUFT", "SCANNING");
 				s.scanning = true;
 				s.title = T("Kein Ziel im Blick", "No target in sight");
-				s.text = T("Schau auf eine verschlossene Tür, ein Terminal oder einen Container in ein paar Metern. Die App erfasst es von selbst.",
-					"Look at a locked door, terminal or container a few metres away. The app picks it up by itself.");
+				s.text = T("Stell dich vor eine verschlossene Tür, ein Terminal oder einen Container und schau darauf. Die App erfasst es von selbst.",
+					"Stand in front of a locked door, terminal or container and look at it. The app picks it up by itself.");
 				s.scanLabel = T("SCANNE BLICKFELD", "SCANNING VIEW");
-				s.lines = { T("Reichweite bis 4,5 m", "Range up to 4.5 m") };
+				s.lines = { T("Reichweite bis 2,5 m", "Range up to 2.5 m") };
 				if (m_picks >= 0) s.lines.push_back(T("Digipicks im Inventar: ", "Digipicks in your inventory: ") + std::to_string(m_picks));
 			} else {
 				s.bad = true;

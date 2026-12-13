@@ -27,7 +27,7 @@ Data\SFSE\Plugins\StarPhoneHacking.dll
 
 ## So geht's
 
-1. Vor ein verschlossenes Objekt stellen und darauf schauen (bis ca. 4,5 m).
+1. Direkt vor ein verschlossenes Objekt stellen und darauf schauen (bis ca. 2,5 m).
 2. Handy raus, **Override** öffnen. Die App scannt laufend das Blickfeld und erfasst das Ziel von selbst, mit Schlossstufe und was der Versuch kostet.
 3. Mit ← → zwischen **Hack starten** (mit Digipick) und **Manuell** (Datenstrom, ohne Digipick) wählen, **Enter** startet.
 

@@ -57,7 +57,70 @@ namespace GameSide
 		{
 			RE::TESObjectREFR* ref = nullptr;
 			float              score = 1e9f, dist = 0;
+			float              hitAt = 1e9f;  // game units along the line of sight where it is hit
 		};
+
+		// ---- an object's box: its base object's bounds, scaled and turned with the reference ----
+		struct Box
+		{
+			RE::NiPoint3 min, max;  // local, game units (scaled)
+			bool         ok = false;
+		};
+
+		float RefScale(const RE::TESObjectREFR* a_ref)
+		{
+			return a_ref->scale >= 10 && a_ref->scale <= 1000 ? float(a_ref->scale) / 100.0f : 1.0f;  // stored in percent
+		}
+
+		Box BoxOf(RE::TESObjectREFR* a_ref, float a_unit)
+		{
+			Box        b;
+			const auto base = a_ref->GetBaseObject();
+			if (!base) return b;
+			const float sc = RefScale(a_ref);
+			b.min = { base->boundMin.x * sc, base->boundMin.y * sc, base->boundMin.z * sc };
+			b.max = { base->boundMax.x * sc, base->boundMax.y * sc, base->boundMax.z * sc };
+			const float ex = (b.max.x - b.min.x) / a_unit, ey = (b.max.y - b.min.y) / a_unit, ez = (b.max.z - b.min.z) / a_unit;
+			b.ok = ex > 0.02f && ey > 0.02f && ez > 0.02f && ex < 60 && ey < 60 && ez < 60;
+			return b;
+		}
+
+		// a point or direction from the world into the reference's frame (its heading; objects stand upright)
+		RE::NiPoint3 ToLocal(const RE::TESObjectREFR* a_ref, RE::NiPoint3 a_v, bool a_point)
+		{
+			if (a_point) {
+				const auto pos = a_ref->GetPosition();
+				a_v = { a_v.x - pos.x, a_v.y - pos.y, a_v.z - pos.z };
+			}
+			// the heading turns clockwise seen from above, as the player's: local forward (0, 1) is world (sin a, cos a)
+			const float a = a_ref->GetAngleZ(), c = std::cos(a), s = std::sin(a);
+			return { a_v.x * c - a_v.y * s, a_v.x * s + a_v.y * c, a_v.z };
+		}
+
+		// where the line of sight enters the box (game units from the eye), or a negative value if it misses;
+		// a_inside: the eye is in the box
+		float RayBox(const Box& a_box, const RE::NiPoint3& a_o, const RE::NiPoint3& a_d, float a_margin, bool* a_inside = nullptr)
+		{
+			float       t0 = -1e30f, t1 = 1e30f;
+			const float o[3] = { a_o.x, a_o.y, a_o.z }, d[3] = { a_d.x, a_d.y, a_d.z };
+			const float lo[3] = { a_box.min.x - a_margin, a_box.min.y - a_margin, a_box.min.z - a_margin };
+			const float hi[3] = { a_box.max.x + a_margin, a_box.max.y + a_margin, a_box.max.z + a_margin };
+			bool        inside = true;
+			for (int i = 0; i < 3; ++i) {
+				if (o[i] < lo[i] || o[i] > hi[i]) inside = false;
+				if (std::abs(d[i]) < 1e-6f) {
+					if (o[i] < lo[i] || o[i] > hi[i]) return -1;
+					continue;
+				}
+				float a = (lo[i] - o[i]) / d[i], b = (hi[i] - o[i]) / d[i];
+				if (a > b) std::swap(a, b);
+				t0 = std::max(t0, a), t1 = std::min(t1, b);
+				if (t0 > t1) return -1;
+			}
+			if (a_inside) *a_inside = inside;
+			if (t1 < 0) return -1;
+			return std::max(0.0f, t0);
+		}
 
 		// ---- the references of a cell ----
 		// CommonLibSF's TESObjectCELL::references is not at the right place in the current game version, so the app
@@ -144,8 +207,19 @@ namespace GameSide
 			++*e.seen;
 			const auto  kind = KindOf(ref);
 			const auto  pos = ref->GetPosition();
-			const float range = 4.5f * e.unit;  // metres the app looks ahead
-			const float aside = 1.2f * e.unit;  // how far beside the line of sight a target may be
+			const float range = 2.5f * e.unit;  // metres the app looks ahead: the player stands in front of it
+			// the line of sight must really hit the object's box (a hand's width of slack); the nearest hit wins, so an
+			// object in front hides one behind it
+			if (const Box box = BoxOf(ref, e.unit); box.ok) {
+				const auto  o = ToLocal(ref, e.eye, true), d = ToLocal(ref, e.dir, false);
+				const float t = RayBox(box, o, d, 0.08f * e.unit);
+				if (t < 0 || t > range) return 0;
+				const float cx = pos.x - e.eye.x, cy = pos.y - e.eye.y, cz = pos.z - e.eye.z;
+				if (t < e.best->hitAt) *e.best = { ref, t, std::sqrt(cx * cx + cy * cy + cz * cz) / e.unit, t };
+				return 1;
+			}
+			// no usable box: close to the line of sight and near
+			const float aside = 0.4f * e.unit;
 			// aim at the middle of the object, not at its foot
 			const float lift = (kind == Hack::Kind::kDoor ? 1.0f : (kind == Hack::Kind::kContainer ? 0.4f : 0.9f)) * e.unit;
 			const float vx = pos.x - e.eye.x, vy = pos.y - e.eye.y, vz = pos.z + lift - e.eye.z;
@@ -154,10 +228,51 @@ namespace GameSide
 			const float along = vx * e.dir.x + vy * e.dir.y + vz * e.dir.z;
 			if (along <= 0) return 0;  // behind the player
 			const float off = std::sqrt(std::max(0.0f, dist * dist - along * along));
-			if (off > aside + 0.25f * along) return 0;
-			const float score = off + 0.15f * along;
-			if (score < e.best->score) *e.best = { ref, score, dist / e.unit };
+			if (off > aside + 0.1f * along) return 0;
+			const float hit = std::max(0.0f, along - 0.3f * e.unit);
+			if (hit < e.best->hitAt) *e.best = { ref, off, dist / e.unit, hit };
 			return 1;
+		}
+
+		// ---- something in the way: a wall, a door or a container between the eye and the target ----
+		struct Block
+		{
+			RE::TESObjectREFR* ref;
+			RE::TESObjectREFR* target;
+			RE::NiPoint3       eye, dir;
+			float              unit, before;  // the target's hit, game units
+			RE::TESObjectREFR** by;
+		};
+
+		int BlockRef(void* a_ctx)
+		{
+			auto& b = *static_cast<Block*>(a_ctx);
+			RE::TESObjectREFR* ref = b.ref;
+			if (ref == b.target || ref->IsDisabled() || ref->IsDeleted() || ref->IsPlayerRef()) return 0;
+			const auto base = ref->GetBaseObject();
+			if (!base) return 0;
+			switch (base->GetFormType()) {
+			case RE::FormType::kSTAT:
+			case RE::FormType::kDOOR:
+			case RE::FormType::kCONT:
+			case RE::FormType::kTERM:
+			case RE::FormType::kFURN: break;
+			default: return 0;
+			}
+			const Box box = BoxOf(ref, b.unit);
+			if (!box.ok) return 0;
+			bool        inside = false;
+			const auto  o = ToLocal(ref, b.eye, true), d = ToLocal(ref, b.dir, false);
+			const float t = RayBox(box, o, d, 0, &inside);
+			if (inside || t < 0) return 0;  // rooms and floors around the player do not count
+			// the target itself in this box (a shelf around a safe): not in the way
+			const auto tp = ToLocal(ref, b.target->GetPosition(), true);
+			if (tp.x >= box.min.x && tp.x <= box.max.x && tp.y >= box.min.y && tp.y <= box.max.y && tp.z >= box.min.z && tp.z <= box.max.z) return 0;
+			if (t < b.before - 0.3f * b.unit) {
+				*b.by = ref;
+				return 1;
+			}
+			return 0;
 		}
 
 		// the best locked reference in front of the player, for one guess of the unit size
@@ -169,6 +284,19 @@ namespace GameSide
 				if (!SafeRead(a_refs.data + i, &ref, sizeof(ref)) || !ref) continue;
 				Eval e{ ref, a_eye, a_dir, a_unit, &best, &a_seen };
 				if (Guarded(EvalRef, &e) == -1000) ++a_faults;
+			}
+			if (!best.ref) return best;
+			// nothing may stand between the eye and the target
+			RE::TESObjectREFR* by = nullptr;
+			for (uint32_t i = 0; i < a_refs.size && !by; ++i) {
+				RE::TESObjectREFR* ref = nullptr;
+				if (!SafeRead(a_refs.data + i, &ref, sizeof(ref)) || !ref) continue;
+				Block b{ ref, best.ref, a_eye, a_dir, a_unit, best.hitAt, &by };
+				if (Guarded(BlockRef, &b) == -1000) ++a_faults;
+			}
+			if (by) {
+				REX::INFO("target: {:08X} hidden behind {:08X}", best.ref->GetFormID(), by->GetFormID());
+				return {};
 			}
 			return best;
 		}
@@ -257,17 +385,15 @@ namespace GameSide
 		g_step = "bounds";
 		if (const auto base = ref->GetBaseObject(); base) {
 			const float unit = m_unitsPerMetre > 0 ? m_unitsPerMetre : 1.0f;
-			float       scale = 1.0f;
-			if (ref->scale >= 10 && ref->scale <= 1000) scale = float(ref->scale) / 100.0f;  // stored in percent
-			const float ex = (base->boundMax.x - base->boundMin.x) * scale / unit, ey = (base->boundMax.y - base->boundMin.y) * scale / unit,
-						ez = (base->boundMax.z - base->boundMin.z) * scale / unit;
-			const bool sane = ex > 0.05f && ey > 0.02f && ez > 0.05f && ex < 40 && ey < 40 && ez < 40;
-			if (sane) {
+			const Box   box = BoxOf(ref, unit);
+			const float ex = (box.max.x - box.min.x) / unit, ey = (box.max.y - box.min.y) / unit, ez = (box.max.z - box.min.z) / unit;
+			if (box.ok) {
 				a_target.sizeM[0] = std::max(ex, ey);  // the wide side faces the player
 				a_target.sizeM[1] = ez;
 				a_target.sizeM[2] = std::min(ex, ey);
 			}
-			Trace("target: bounds {:.2f} x {:.2f} x {:.2f} m (raw scale {})", ex, ey, ez, ref->scale);
+			Trace("target: bounds ({:.1f} {:.1f} {:.1f}) .. ({:.1f} {:.1f} {:.1f}), scale {}, {:.2f} x {:.2f} x {:.2f} m{}", base->boundMin.x, base->boundMin.y,
+				base->boundMin.z, base->boundMax.x, base->boundMax.y, base->boundMax.z, ref->scale, ex, ey, ez, box.ok ? "" : " (not usable)");
 			g_step = "model";
 			const RE::TESModel* model = nullptr;
 			switch (base->GetFormType()) {
