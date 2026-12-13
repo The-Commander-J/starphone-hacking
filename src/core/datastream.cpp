@@ -222,11 +222,13 @@ namespace Hack
 
 	StreamConfig StreamFor(int a_level, bool a_timeLimit)
 	{
+		// the speed: one page of cards every 10, 8, 6.5 or 5 seconds
+		constexpr float    P = DataStream::kStep;
 		static const StreamConfig kLevels[4] = {
-			{ 0.020f, 5, 8, 15, 100000, 8, 4, 150000 },
-			{ 0.024f, 4, 12, 30, 90000, 7, 3, 130000 },
-			{ 0.028f, 3, 16, 45, 80000, 6, 3, 110000 },
-			{ 0.032f, 3, 20, 60, 70000, 5, 2, 100000 },
+			{ P / 10000, 5, 8, 15, 100000, 8, 4, 150000 },
+			{ P / 8000, 4, 12, 30, 90000, 7, 3, 130000 },
+			{ P / 6500, 3, 16, 45, 80000, 6, 3, 110000 },
+			{ P / 5000, 3, 20, 60, 70000, 5, 2, 100000 },
 		};
 		StreamConfig c = kLevels[std::clamp(a_level, 0, 3)];
 		if (!a_timeLimit) c.time1Ms = c.time2Ms = 0;

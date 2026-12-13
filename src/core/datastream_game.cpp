@@ -138,8 +138,12 @@ namespace Hack
 				Draw::Chamfer(c, L, k.x + 2, k.y + 2, k.w - 4, k.h - 4, 7, kRowFill, k.ice ? Rgb{ 255, 140, 160 } : kEdge, 0.0f);
 				c.Fill(L.X(k.x), L.Y(k.y + 6), L.S(3), L.S(k.h - 12), k.ice ? Rgb{ 255, 140, 160 } : kEdge);
 			}
-			if (k.dim) {
-				c.Fill(L.X(k.x + 1), L.Y(k.y + 1), L.S(k.w - 2), L.S(k.h - 2), kBg, 0.6f);
+			if (k.dim) {  // a fragment taken correctly: green
+				c.Fill(L.X(k.x + 1), L.Y(k.y + 1), L.S(k.w - 2), L.S(k.h - 2), kBg, 0.45f);
+				c.Fill(L.X(k.x + 1), L.Y(k.y + 1), L.S(k.w - 2), L.S(k.h - 2), kOk, 0.16f);
+				Draw::Chamfer(c, L, k.x, k.y, k.w, k.h, 8, kRowFill, kOk, 0.0f);
+				c.Fill(L.X(k.x), L.Y(k.y + 6), L.S(3), L.S(k.h - 12), kOk);
+				Draw::Text(c, L, k.x + 9, k.y + 5, k.tag, 13, kOk);
 				Draw::Spaced(c, L, k.x + k.w - 62, k.y + k.h - 14, "✓ OK", 7, 1, kOk);
 			}
 		}
@@ -221,10 +225,10 @@ namespace Hack
 					k.chosen = a_fade <= 0 && col == d.SelCol() && r == d.SelRow();
 					k.dim = card.taken;
 					FragCard(c, L, k, d.CardLines(card), tMs, int(r * 3 + col));
-					// a grab: white for a hit, red for ICE or a wrong one
+					// a grab: green for a hit, red for ICE or a wrong one
 					if (r == d.LastGrabRow() && col == d.LastGrabCol() && d.LastGrabAge() < 400) {
 						const float f = 1.0f - float(d.LastGrabAge()) / 400.0f;
-						c.Fill(L.X(k.x), L.Y(k.y), L.S(k.w), L.S(k.h), d.LastGrab() == DS::kHit ? kWhite : Rgb{ 255, 40, 70 }, 0.6f * f);
+						c.Fill(L.X(k.x), L.Y(k.y), L.S(k.w), L.S(k.h), d.LastGrab() == DS::kHit ? kOk : Rgb{ 255, 40, 70 }, 0.6f * f);
 					}
 				}
 			}

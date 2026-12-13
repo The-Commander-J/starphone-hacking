@@ -1,5 +1,9 @@
 StarPhone Hacking („Override“): Hacking-Minispiel für Schlösser, als App für StarPhone Pro Max.
 
+Neu in 0.7.10:
+- Datenstrom schneller: Eine neue Seite kommt alle 10 s (Anfänger), 8 s (Fortgeschritten), 6,5 s (Experte) oder 5 s (Meister)
+- Richtig abgegriffene Fragmente leuchten grün auf und bleiben grün markiert
+
 Neu in 0.7.9:
 - Datenstrom: Im Takt werden alle Kacheln auf dem Schirm auf einmal ersetzt (der Strom gleitet eine ganze Seite weiter), dazwischen steht alles still
 - Zielansicht baut sich nach dem Erfassen auf: Name und Werte entschlüsseln sich aus Zufallszeichen, die Zeilen erscheinen nacheinander, der Modellrahmen öffnet sich, die Buttons gleiten zuletzt herein

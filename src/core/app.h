@@ -19,7 +19,7 @@
 namespace Hack
 {
 	inline constexpr const char* kAppId = "commanderj.hacking";
-	inline constexpr const char* kVersion = "0.7.9";
+	inline constexpr const char* kVersion = "0.7.10";
 	inline constexpr int         kScanMs = 400;     // the running search, every ... ms
 	inline constexpr int         kLockOnMs = 800;   // the lock-on animation
 	inline constexpr int         kTargetBuildMs = 1800;  // the target view builds up after the lock-on
