@@ -36,12 +36,17 @@ namespace Hack
 			// a box with bevelled edges (as many crates and terminals in the game): c = the bevel
 			void ChamferBox(V3 a, V3 b, float c)
 			{
-				const V3  m{ (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2 }, h{ (b.x - a.x) / 2, (b.y - a.y) / 2, (b.z - a.z) / 2 };
+				const V3 m{ (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2 }, h{ (b.x - a.x) / 2, (b.y - a.y) / 2, (b.z - a.z) / 2 };
+				ChamferBoxAt(m, { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, h, c);
+			}
+			// the same, turned: centre, three axes (unit vectors) and half sizes along them
+			void ChamferBoxAt(V3 m, V3 ex, V3 ey, V3 ez, V3 h, float c)
+			{
 				c = std::min({ c, h.x * 0.45f, h.y * 0.45f, h.z * 0.45f });
 				// per corner three points, one on each face that meets there: 0 on the x face, 1 on the y face, 2 on the z face
 				auto pt = [&](int sx, int sy, int sz, int f) {
-					const float X = f == 0 ? h.x : h.x - c, Y = f == 1 ? h.y : h.y - c, Z = f == 2 ? h.z : h.z - c;
-					return V3{ m.x + float(sx) * X, m.y + float(sy) * Y, m.z + float(sz) * Z };
+					const float X = float(sx) * (f == 0 ? h.x : h.x - c), Y = float(sy) * (f == 1 ? h.y : h.y - c), Z = float(sz) * (f == 2 ? h.z : h.z - c);
+					return V3{ m.x + ex.x * X + ey.x * Y + ez.x * Z, m.y + ex.y * X + ey.y * Y + ez.y * Z, m.z + ex.z * X + ey.z * Y + ez.z * Z };
 				};
 				for (int sx : { -1, 1 })
 					for (int sy : { -1, 1 })
@@ -100,23 +105,28 @@ namespace Hack
 		Model Hatch(float W, float H, float D)
 		{
 			Model       m;
-			const float x = W / 2, z = D / 2, cy = H / 2, r = std::min(W, H) * 0.42f;
-			m.ChamferBox({ -x, 0, -z }, { x, H, z }, std::min(W, H) * 0.16f);  // the frame, strongly bevelled
-			for (float s : { -1.0f, 1.0f }) m.Ring(0, cy, r, z * s, 28);       // the opening, front and back
-			for (int i = 0; i < 8; ++i) {                                       // the opening's depth
-				const float a = float(i) / 8 * 6.2832f;
-				m.Line({ r * std::cos(a), cy + r * std::sin(a), -z }, { r * std::cos(a), cy + r * std::sin(a), z });
+			const float z = D / 2, R = std::min(W, H) / 2, cy = H / 2, r = R * 0.78f;
+			// a thick round frame: outer and inner ring, front and back, with its depth
+			for (float s : { -1.0f, 1.0f }) {
+				m.Ring(0, cy, R, z * s, 36);
+				m.Ring(0, cy, r, z * s, 32);
 			}
+			for (int i = 0; i < 12; ++i) {
+				const float a = float(i) / 12 * 6.2832f;
+				m.Line({ R * std::cos(a), cy + R * std::sin(a), -z }, { R * std::cos(a), cy + R * std::sin(a), z });
+			}
+			// the door inside, with a hub and spokes
 			const float zd = z * 0.4f;
-			m.Ring(0, cy, r * 0.86f, zd, 28);  // the door
-			m.Ring(0, cy, r * 0.22f, zd + 0.02f, 16);  // the hub
-			for (int i = 0; i < 4; ++i) {      // spokes from the hub
+			m.Ring(0, cy, r * 0.94f, zd, 32);
+			m.Ring(0, cy, r * 0.26f, zd + 0.02f, 16);
+			for (int i = 0; i < 4; ++i) {
 				const float a = float(i) / 4 * 6.2832f + 0.785f;
-				m.Line({ r * 0.22f * std::cos(a), cy + r * 0.22f * std::sin(a), zd + 0.02f }, { r * 0.8f * std::cos(a), cy + r * 0.8f * std::sin(a), zd });
+				m.Line({ r * 0.26f * std::cos(a), cy + r * 0.26f * std::sin(a), zd + 0.02f }, { r * 0.88f * std::cos(a), cy + r * 0.88f * std::sin(a), zd });
 			}
-			for (int i = 0; i < 12; ++i) {     // bolts round the frame
-				const float a = float(i) / 12 * 6.2832f, rr = r * 1.1f;
-				m.RectZ(rr * std::cos(a) - 0.02f, cy + rr * std::sin(a) - 0.02f, rr * std::cos(a) + 0.02f, cy + rr * std::sin(a) + 0.02f, z + 0.01f);
+			// bolts on the frame
+			for (int i = 0; i < 12; ++i) {
+				const float a = (float(i) + 0.5f) / 12 * 6.2832f, rr = (R + r) / 2;
+				m.RectZ(rr * std::cos(a) - 0.025f, cy + rr * std::sin(a) - 0.025f, rr * std::cos(a) + 0.025f, cy + rr * std::sin(a) + 0.025f, z + 0.01f);
 			}
 			return m;
 		}
@@ -142,30 +152,48 @@ namespace Hack
 			}
 			return m;
 		}
-		Model Terminal(float W, float H, float D)
+		// a terminal as a futuristic laptop: a flat bevelled deck, the lid open and leaning back, both with bevels
+		constexpr float kLidLean = 0.35f;  // radians back from upright
+		void LaptopSize(float W, float& H, float& D)
 		{
-			Model m;
-			const float x = W / 2, z = D / 2;
-			m.ChamferBox({ -x * 0.55f, 0, -z }, { x * 0.55f, H * 0.08f, z }, H * 0.03f);                      // foot
-			m.ChamferBox({ -x * 0.15f, H * 0.08f, -z * 0.3f }, { x * 0.15f, H * 0.55f, z * 0.3f }, x * 0.04f);  // stand
-			// the screen, leaning back
-			const float y0 = H * 0.52f, y1 = H, lean = D * 0.35f, t = D * 0.18f;
-			const V3    p[8] = { { -x, y0, z * 0.2f }, { x, y0, z * 0.2f }, { x, y1, z * 0.2f - lean }, { -x, y1, z * 0.2f - lean }, { -x, y0, z * 0.2f - t },
-            { x, y0, z * 0.2f - t }, { x, y1, z * 0.2f - lean - t }, { -x, y1, z * 0.2f - lean - t } };
-			const int   k[12][2] = { { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 0 }, { 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 4 }, { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 } };
-			for (auto& q : k) m.Line(p[q[0]], p[q[1]]);
-			// the display inside the front
-			auto mix = [&](float u, float v) {
-				return V3{ -x + 2 * x * u, y0 + (y1 - y0) * v, z * 0.2f - lean * v + 0.01f };
+			D = W * 0.68f;
+			H = W * 0.05f + W * 0.62f * std::cos(kLidLean);
+		}
+		Model Terminal(float W, float, float)
+		{
+			Model       m;
+			float       H = 0, D = 0;
+			LaptopSize(W, H, D);
+			const float x = W / 2, z = D / 2, t = W * 0.05f, lid = W * 0.62f, lt = W * 0.025f, bev = W * 0.03f;
+			m.ChamferBox({ -x, 0, -z }, { x, t, z }, bev);  // the deck
+			// the keyboard: a field of keys as a grid, and the touch pad
+			const float kx0 = -x * 0.82f, kx1 = x * 0.82f, kz0 = -z * 0.78f, kz1 = z * 0.05f, ky = t + 0.002f;
+			auto top = [&](float x0, float z0, float x1, float z1) {
+				m.Line({ x0, ky, z0 }, { x1, ky, z0 });
+				m.Line({ x1, ky, z0 }, { x1, ky, z1 });
+				m.Line({ x1, ky, z1 }, { x0, ky, z1 });
+				m.Line({ x0, ky, z1 }, { x0, ky, z0 });
 			};
-			const float a = 0.08f, b = 0.92f;
-			m.Line(mix(a, a), mix(b, a));
-			m.Line(mix(b, a), mix(b, b));
-			m.Line(mix(b, b), mix(a, b));
-			m.Line(mix(a, b), mix(a, a));
-			for (float v : { 0.35f, 0.55f, 0.75f }) m.Line(mix(0.16f, v), mix(0.6f + v * 0.3f, v));
-			// a keyboard in front of the foot
-			m.ChamferBox({ -x * 0.5f, H * 0.08f, z * 0.45f }, { x * 0.5f, H * 0.11f, z }, H * 0.012f);
+			top(kx0, kz0, kx1, kz1);
+			for (int r = 1; r < 4; ++r) m.Line({ kx0, ky, kz0 + (kz1 - kz0) * float(r) / 4 }, { kx1, ky, kz0 + (kz1 - kz0) * float(r) / 4 });
+			for (int c = 1; c < 10; ++c) m.Line({ kx0 + (kx1 - kx0) * float(c) / 10, ky, kz0 }, { kx0 + (kx1 - kx0) * float(c) / 10, ky, kz0 + (kz1 - kz0) * 0.75f });
+			top(-x * 0.25f, z * 0.22f, x * 0.25f, z * 0.8f);
+			// the lid: hinged at the back edge of the deck
+			const V3 up{ 0, std::cos(kLidLean), -std::sin(kLidLean) }, normal{ 0, std::sin(kLidLean), std::cos(kLidLean) };
+			const V3 hinge{ 0, t, -z + lt };
+			const V3 centre{ hinge.x + up.x * lid / 2, hinge.y + up.y * lid / 2, hinge.z + up.z * lid / 2 };
+			m.ChamferBoxAt(centre, { 1, 0, 0 }, up, normal, { x, lid / 2, lt / 2 }, bev);
+			// the display on the lid's front, with lines of text
+			auto onLid = [&](float u, float v) {  // u -1..1 across, v 0..1 up the lid
+				const float d = lt / 2 + 0.003f;
+				return V3{ x * u, hinge.y + up.y * lid * v + normal.y * d, hinge.z + up.z * lid * v + normal.z * d };
+			};
+			const float a = 0.86f;
+			m.Line(onLid(-a, 0.1f), onLid(a, 0.1f));
+			m.Line(onLid(a, 0.1f), onLid(a, 0.9f));
+			m.Line(onLid(a, 0.9f), onLid(-a, 0.9f));
+			m.Line(onLid(-a, 0.9f), onLid(-a, 0.1f));
+			for (float v : { 0.35f, 0.5f, 0.65f, 0.78f }) m.Line(onLid(-0.7f, v), onLid(-0.1f + v * 0.6f, v));
 			return m;
 		}
 
@@ -268,7 +296,13 @@ namespace Hack
 		switch (a_kind) {
 		case Kind::kDoor: m = a_round ? Hatch(W, H, D) : Door(W, H, D); break;
 		case Kind::kContainer: m = Crate(W, H, D); break;
-		case Kind::kTerminal: m = Terminal(W, H, D); break;
+		case Kind::kTerminal: {
+			float h = 0, d = 0;
+			LaptopSize(W, h, d);
+			m = Terminal(W, H, D);
+			WireOf(c, L, m, W, h, d, bx, by, bw, bh, a_angle, std::clamp(a_build, 0.0f, 1.0f), a_sweep);
+			return;
+		}
 		default: m = Other(W, H, D); break;
 		}
 		WireOf(c, L, m, W, H, D, bx, by, bw, bh, a_angle, std::clamp(a_build, 0.0f, 1.0f), a_sweep);

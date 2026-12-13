@@ -1,5 +1,9 @@
 StarPhone Hacking („Override“): Hacking-Minispiel für Schlösser, als App für StarPhone Pro Max.
 
+Neu in 0.7.4:
+- Drahtgitter: Terminals als futuristischer Laptop (flaches Unterteil mit Tastaturfeld und Touchpad, aufgeklappter Deckel mit Bildschirm, alles mit Schrägen)
+- Runde Türen ohne eckigen Rahmen: dicker runder Rahmen mit Bolzen, Tür mit Nabe und Speichen
+
 Neu in 0.7.3:
 - Drahtgitter: Kisten und Terminals mit abgeschrägten Kanten
 - Runde Türen (Schleusen, Luken) bekommen ein eigenes Modell: schwerer Rahmen, runde Öffnung, Tür mit Nabe, Speichen und Bolzen; erkannt am Modellnamen im Spiel (z. B. „Airlock“, „Hatch“) oder an fast gleicher Breite und Höhe
