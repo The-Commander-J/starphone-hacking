@@ -230,7 +230,9 @@ namespace Hack
 		{
 			const float a = angleDeg * 0.0174533f, tilt = 0.32f;  // seen from slightly above: the near side lower, the top closer
 			const float size = std::max({ W, H, D * 0.8f });
-			const float scale = std::min(bw, bh) * 0.62f / size;
+			// one scale for all objects (up to 2.4 m fill the frame), so a weapon case looks small next to a crate;
+			// bigger ones shrink to fit
+			const float scale = std::min(bw, bh) * 0.62f / std::max(size, 2.4f);
 			const float cx = bx + bw / 2, cy = by + bh * 0.53f;
 			struct P
 			{

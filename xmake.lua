@@ -3,7 +3,7 @@
 includes("lib/commonlibsf")
 
 set_project("StarPhoneHacking")
-set_version("0.7.5")
+set_version("0.7.6")
 set_languages("c++23")
 set_warnings("allextra")
 
