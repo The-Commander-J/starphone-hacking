@@ -39,12 +39,15 @@ namespace Hack
 
 		// the stream's geometry, in design units (the play area of a 636 x 500 page)
 		static constexpr float kTop = 164, kBottom = 486, kCardH = 84, kPitch = 88, kColW = 188, kColGap = 6, kLeft = 30;
-		// the columns stand still most of the time (the text stays sharp and readable) and then all move up by one
-		// card at once in a smooth glide; the glide comes at the end of each interval, so the stream starts still
-		static constexpr float kStep = kPitch, kGlide = 0.3f;  // a step, and the part of its time spent moving
+		// the stream stands still most of the time (the text stays sharp and readable); then all visible cards are
+		// replaced at once: the columns glide up by a whole page. The glide comes at the end of each interval, so the
+		// stream starts still. The rate of cards stays the same as a steady stream at m_cfg.speed.
+		static constexpr int   kPageRows = 4;                            // rows on screen (the last one in part)
+		static constexpr float kStep = kPitch * kPageRows, kGlideMs = 900;  // a page, and how long it glides
 		float Shown() const
 		{
-			const float p = m_scroll / kStep, n = std::floor(p), f = std::clamp((p - n - (1 - kGlide)) / kGlide, 0.0f, 1.0f);
+			const float g = std::clamp(m_cfg.speed * kGlideMs / kStep, 0.05f, 0.6f);  // the part of a page's time spent moving
+			const float p = m_scroll / kStep, n = std::floor(p), f = std::clamp((p - n - (1 - g)) / g, 0.0f, 1.0f);
 			return (n + f * f * f * (f * (f * 6 - 15) + 10)) * kStep;
 		}
 		static constexpr int   kMorphMs = 2600;  // the found fragments become the program

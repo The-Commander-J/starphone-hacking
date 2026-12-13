@@ -272,6 +272,10 @@ namespace
 		Save(host.screen, "3a_lock_on");
 		Tick(app, host, 160);
 		Save(host.screen, "3b_lock_on");
+		for (int f = 0; f < 5; ++f) {  // the view builds up
+			Tick(app, host, 240);
+			Save(host.screen, "3c_build_" + std::to_string(f));
+		}
 		Tick(app, host, 900);
 		Save(host.screen, "3_target");
 		// the same target again: no new lock-on

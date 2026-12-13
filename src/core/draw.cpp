@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <string>
+#include <vector>
 
 namespace Hack
 {
@@ -38,6 +40,35 @@ namespace Hack
 
 	namespace
 	{
+		// the target view builds up when a target is found: texts decode from random signs, rows come one by one
+		float Ramp(int a_age, int a_from, int a_len) { return std::clamp(float(a_age - a_from) / float(a_len), 0.0f, 1.0f); }
+
+		// a_p 0..1: how much of the text has settled; a few random signs run ahead of it, the rest is not there yet
+		std::string Decode(const std::string& a_text, float a_p, int a_age, int a_salt)
+		{
+			if (a_p >= 1.0f) return a_text;
+			if (a_p <= 0.0f) return {};
+			std::vector<std::string> cps;  // the text's characters (UTF-8)
+			for (std::size_t i = 0; i < a_text.size();) {
+				const unsigned char b = static_cast<unsigned char>(a_text[i]);
+				const std::size_t   n = b < 0x80 ? 1 : (b >> 5) == 6 ? 2 : (b >> 4) == 14 ? 3 : 4;
+				cps.push_back(a_text.substr(i, n));
+				i += n;
+			}
+			static const char kSigns[] = "0123456789ABCDEF#%/<>*+=";
+			const int n = int(cps.size()), shown = int(a_p * float(n));
+			std::string out;
+			for (int i = 0; i < n && i < shown + 3; ++i) {
+				if (i < shown || cps[std::size_t(i)] == " ") {
+					out += cps[std::size_t(i)];
+					continue;
+				}
+				const uint32_t h = uint32_t((i + 1) * 2654435761u) ^ uint32_t((a_age / 45 + a_salt * 7) * 40503u);
+				out += kSigns[(h >> 7) % (sizeof(kSigns) - 1)];
+			}
+			return out;
+		}
+
 		// corner brackets that close in on a box, a scan line over it and a flash: the lock-on
 		void LockOn(Canvas& c, const Layout& L, float x, float y, float w, float h, int age)
 		{
@@ -224,49 +255,73 @@ namespace Hack
 		c.Frame(L.X(63), L.Y(130), L.S(18), L.S(12), std::max(1, L.S(2)), kMainLight);
 		c.Frame(L.X(66), L.Y(121), L.S(12), L.S(10), std::max(1, L.S(2)), kMainLight);
 		c.Fill(L.X(70), L.Y(134), L.S(3), L.S(4), kMainLight);
-		Draw::Text(c, L, 104, 113, c.Fit(s.name, L.F(17), L.S(470)), 17, kInk);
-		Draw::Spaced(c, L, 104, 137, s.sub, 8, 1, kDim);
+		// the build-up after the lock-on (all at once when there is no fresh lock)
+		const int a = s.lockAge < 0 ? 100000 : s.lockAge;
+		Draw::Text(c, L, 104, 113, Decode(c.Fit(s.name, L.F(17), L.S(470)), Ramp(a, 80, 520), a, 1), 17, kInk);
+		Draw::Spaced(c, L, 104, 137, Decode(s.sub, Ramp(a, 260, 380), a, 2), 8, 1, kDim);
 		LockOn(c, L, 40, 102, 556, 58, s.lockAge);
-		// left: the rows
+		// left: the rows, one after the other; each lights up, its line runs out and the value decodes
 		float y = 176;
+		int   i = 0;
 		for (const auto& [k, v] : s.rows) {
-			Draw::Spaced(c, L, 44, y + 3, k, 7.5f, 1.4f, kDim);
-			Draw::Text(c, L, 128, y, c.Fit(v, L.F(13.5f), L.S(192)), 13.5f, kInk);
-			c.Fill(L.X(44), L.Y(y + 24), L.S(276), 1, kEdgeDim, 0.6f);
+			const int start = 380 + i * 120;
+			++i;
+			if (a >= start) {
+				const float lit = 1.0f - Ramp(a, start, 260);
+				if (lit > 0) c.Fill(L.X(44), L.Y(y - 4), L.S(276 * Ramp(a, start, 160)), L.S(28), kMain, 0.35f * lit);
+				Draw::Spaced(c, L, 44, y + 3, Decode(k, Ramp(a, start, 160), a, 10 + i), 7.5f, 1.4f, kDim);
+				Draw::Text(c, L, 128, y, Decode(c.Fit(v, L.F(13.5f), L.S(192)), Ramp(a, start + 90, 380), a, 30 + i), 13.5f, kInk);
+				c.Fill(L.X(44), L.Y(y + 24), L.S(276 * Ramp(a, start, 300)), 1, kEdgeDim, 0.6f);
+			}
 			y += 33;
 		}
-		// right: the object as a turning wireframe; it builds when the target is found
+		// right: the object as a turning wireframe; the frame opens from its middle, then the model builds
 		{
 			const float bx = 334, by = 172, bw = 262, bh = 240;
-			Draw::Chamfer(c, L, bx, by, bw, bh, 10, kPanelFill, kEdgeDim, 0.9f);
+			const float open = Ramp(a, 150, 280), ease = 1.0f - (1.0f - open) * (1.0f - open);
+			if (open > 0) {
+				const float fh = std::max(2.0f, bh * ease), fy = by + (bh - fh) / 2;
+				Draw::Chamfer(c, L, bx, fy, bw, fh, std::min(10.0f, fh / 2), kPanelFill, open < 1 ? kMainLight : kEdgeDim, 0.9f);
+			}
 			const int th = std::max(1, L.S(1.5f));
+			const float spread = 1.0f - ease;  // the corner marks fly out to the corners
 			for (int cx = 0; cx < 2; ++cx)
 				for (int cy = 0; cy < 2; ++cy) {
-					const float px = cx ? bx + bw - 6 : bx + 6, py = cy ? by + bh - 6 : by + 6;
-					c.Fill(L.X(cx ? px - 12 : px), L.Y(py), L.S(12), th, kEdge);
-					c.Fill(L.X(px), L.Y(cy ? py - 12 : py), th, L.S(12), kEdge);
+					const float px0 = cx ? bx + bw - 6 : bx + 6, py0 = cy ? by + bh - 6 : by + 6;
+					const float px = px0 + (bx + bw / 2 - px0) * spread * 0.6f, py = py0 + (by + bh / 2 - py0) * spread;
+					c.Fill(L.X(cx ? px - 12 : px), L.Y(py), L.S(12), th, open < 1 ? kWhite : kEdge);
+					c.Fill(L.X(px), L.Y(cy ? py - 12 : py), th, L.S(12), open < 1 ? kWhite : kEdge);
 				}
-			const float angle = 25.0f + float(s.fx.tMs) * 0.02f;
-			Draw::Spaced(c, L, bx + 14, by + 12, s.modelTitle, 7, 1.4f, kMainLight);
-			char deg[16];
-			std::snprintf(deg, sizeof(deg), "%03d°", int(std::fmod(angle, 360.0f)));
-			Draw::Spaced(c, L, bx + bw - 14 - Draw::SpacedWidth(c, L, deg, 7, 1), by + 12, deg, 7, 1, kMicro);
-			float size[3] = { s.size[0], s.size[1], s.size[2] };
-			if (size[0] <= 0 || size[1] <= 0 || size[2] <= 0) DefaultSize(s.kind, size);
-			const int age = s.lockAge < 0 ? 100000 : s.lockAge;
-			DrawWire(c, L, s.kind, size, s.round, bx, by + 14, bw, bh - 40, angle, float(age) / 1200.0f, age < 1300 ? float(age) / 1300.0f : -1.0f);
-			Draw::Spaced(c, L, bx + bw / 2 - Draw::SpacedWidth(c, L, s.sizeText, 7.5f, 1.2f) / 2, by + bh - 20, s.sizeText, 7.5f, 1.2f, kDim);
+			if (open >= 1) {
+				const float angle = 25.0f + float(s.fx.tMs) * 0.02f;
+				Draw::Spaced(c, L, bx + 14, by + 12, Decode(s.modelTitle, Ramp(a, 430, 300), a, 3), 7, 1.4f, kMainLight);
+				char deg[16];
+				std::snprintf(deg, sizeof(deg), "%03d°", int(std::fmod(angle, 360.0f)));
+				if (a >= 500) Draw::Spaced(c, L, bx + bw - 14 - Draw::SpacedWidth(c, L, deg, 7, 1), by + 12, deg, 7, 1, kMicro);
+				float size[3] = { s.size[0], s.size[1], s.size[2] };
+				if (size[0] <= 0 || size[1] <= 0 || size[2] <= 0) DefaultSize(s.kind, size);
+				const int wa = a - 430;  // the model's own age
+				DrawWire(c, L, s.kind, size, s.round, bx, by + 14, bw, bh - 40, angle, float(wa) / 1200.0f, wa < 1300 ? float(wa) / 1300.0f : -1.0f);
+				const std::string st = Decode(s.sizeText, Ramp(a, 1400, 350), a, 4);
+				Draw::Spaced(c, L, bx + bw / 2 - Draw::SpacedWidth(c, L, s.sizeText, 7.5f, 1.2f) / 2, by + bh - 20, st, 7.5f, 1.2f, kDim);
+			}
 		}
-		if (!s.warn.empty()) Draw::Text(c, L, 44, y + 4, c.Fit(s.warn, L.F(13), L.S(548)), 13, kAlarm);
+		if (!s.warn.empty() && a >= 380 + i * 120)
+			Draw::Text(c, L, 44, y + 4, Decode(c.Fit(s.warn, L.F(13), L.S(548)), Ramp(a, 380 + i * 120, 300), a, 5), 13, kAlarm);
+		// the buttons slide in last
 		float bx = 44;
-		for (int i = 0; i < 2; ++i) {
-			const std::string& b = i == 0 ? s.button : s.button2;
-			if (b.empty()) continue;
-			const bool  sel = s.selected == i;
-			const bool  off = i == 0 && s.buttonOff;
-			const float bw = Draw::SpacedWidth(c, L, b, 12, 1.5f) + 32;
-			Draw::Chamfer(c, L, bx, 428, bw, 36, 8, sel ? kMain : kSlotFill, sel ? kWhite : kEdge);
-			Draw::Spaced(c, L, bx + 16, 438, b, 12, 1.5f, off ? kDim : (sel ? kWhite : kMainLight));
+		for (int b = 0; b < 2; ++b) {
+			const std::string& txt = b == 0 ? s.button : s.button2;
+			if (txt.empty()) continue;
+			const float in = Ramp(a, 1250 + b * 130, 220);
+			if (in <= 0) continue;
+			const float ease = 1.0f - (1.0f - in) * (1.0f - in);
+			const bool  sel = s.selected == b;
+			const bool  off = b == 0 && s.buttonOff;
+			const float bw = Draw::SpacedWidth(c, L, txt, 12, 1.5f) + 32;
+			const float x = bx - 24 * (1.0f - ease);
+			Draw::Chamfer(c, L, x, 428, bw, 36, 8, sel ? kMain : kSlotFill, sel ? kWhite : kEdge, ease);
+			Draw::Spaced(c, L, x + 16, 438, Decode(txt, Ramp(a, 1250 + b * 130, 260), a, 6 + b), 12, 1.5f, off ? kDim : (sel ? kWhite : kMainLight), ease);
 			bx += bw + 14;
 		}
 		LiveMark(c, L, 44, 474, s.fx.tMs, s.live);

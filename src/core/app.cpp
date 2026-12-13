@@ -367,8 +367,8 @@ namespace Hack
 				return;
 			}
 		}
-		const bool lockOn = now - m_lockAt < kLockOnMs + 100;
-		if (m_set.effects || m_view == View::kPlay || scanning || lockOn) Redraw();
+		const bool lockOn = now - m_lockAt < kTargetBuildMs + 100;
+		if (m_set.effects || m_view == View::kPlay || m_view == View::kTarget || scanning || lockOn) Redraw();
 	}
 
 	int App::Key(int a_key)

@@ -343,7 +343,7 @@ namespace Hack
 		return { std::string("// ") + (m_de ? p.de : p.en), p.lines[0], p.lines[1], p.lines[2] };
 	}
 
-	long DataStream::FirstRow() const { return long((m_scroll - 6) / kPitch) - 1; }
+	long DataStream::FirstRow() const { return long((Shown() - 6) / kPitch) - 1; }
 
 	void DataStream::Normalize()
 	{
