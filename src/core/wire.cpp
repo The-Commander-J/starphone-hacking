@@ -106,14 +106,30 @@ namespace Hack
 			return m;
 		}
 
+		// a smooth line: every pixel near it gets the part of it the line covers (no stair steps)
 		void Seg(Canvas& c, const Layout& L, float x0, float y0, float x1, float y1, float th, Rgb col, float alpha)
 		{
-			const float len = std::hypot(x1 - x0, y1 - y0);
-			const int   n = std::max(1, L.S(len) * 2);
-			const int   t = std::max(1, L.S(th));
-			for (int i = 0; i <= n; ++i) {
-				const float f = float(i) / float(n);
-				c.Fill(L.X(x0 + (x1 - x0) * f) - t / 2, L.Y(y0 + (y1 - y0) * f) - t / 2, t, t, col, alpha);
+			const float X0 = float(L.ox) + x0 * L.s, Y0 = y0 * L.s, X1 = float(L.ox) + x1 * L.s, Y1 = y1 * L.s;
+			const float r = std::max(0.5f, th * L.s / 2);
+			const float dx = X1 - X0, dy = Y1 - Y0, len = std::hypot(dx, dy);
+			if (len < 0.01f) return;
+			const bool  steep = std::abs(dy) > std::abs(dx);
+			// along the major axis, a short run of pixels across
+			const float a0 = steep ? std::min(Y0, Y1) : std::min(X0, X1), a1 = steep ? std::max(Y0, Y1) : std::max(X0, X1);
+			const float slope = steep ? dx / dy : dy / dx;
+			const float across = len / (steep ? std::abs(dy) : std::abs(dx));  // 1 / cos
+			const float sa = steep ? Y0 : X0, sb = steep ? X0 : Y0;
+			for (int a = int(std::floor(a0 - r)); a <= int(std::ceil(a1 + r)); ++a) {
+				const float ac = std::clamp(float(a) + 0.5f, a0, a1);
+				const float bc = sb + (ac - sa) * slope;
+				const float endFade = std::clamp(1.0f - (std::abs(float(a) + 0.5f - ac)) / std::max(0.5f, r), 0.0f, 1.0f);
+				for (int b = int(std::floor(bc - r * across - 1)); b <= int(std::ceil(bc + r * across + 1)); ++b) {
+					const float d = std::abs(float(b) + 0.5f - bc) / across;  // distance to the line
+					const float cov = std::clamp(r + 0.5f - d, 0.0f, 1.0f) * endFade;
+					if (cov <= 0.01f) continue;
+					if (steep) c.Dot(b, a, col, alpha * cov);
+					else c.Dot(a, b, col, alpha * cov);
+				}
 			}
 		}
 
@@ -133,7 +149,7 @@ namespace Hack
 				const float px = p.x, py = p.y - H / 2, pz = p.z;
 				const float rx = px * std::cos(a) + pz * std::sin(a), rz = -px * std::sin(a) + pz * std::cos(a);
 				const float ry = py * std::cos(tilt) - rz * std::sin(tilt), rz2 = py * std::sin(tilt) + rz * std::cos(tilt);
-				const float k = 4.5f / (4.5f - rz2 / size);
+				const float k = 9.0f / (9.0f - rz2 / size);  // a long lens: little perspective, edges stay straight
 				return P{ cx + rx * scale * k, cy - ry * scale * k, rz2 };
 			};
 			// the floor: a ring of dots and a turning mark

@@ -312,10 +312,11 @@ namespace Hack
 	{
 		int want = 0;
 		if (m_shown && m_view != View::kSettings) {
-			if (m_view == View::kPlay) want = m_set.effects || m_intro || (m_mini && m_mini->Animating()) ? 80 : 250;
+			if (m_view == View::kPlay) want = m_mini && m_mini->Animating() ? 40 : (m_set.effects || m_intro ? 80 : 250);  // moving games: smooth
 			else if (m_view == View::kOutro) want = 60;
 			else if (m_view == View::kResult || m_view == View::kTest) want = m_set.effects ? 150 : 0;
 			else if (m_view == View::kNoTarget) want = m_set.effects ? 80 : 150;  // the running search: the radar
+			else if (m_view == View::kTarget) want = 40;                          // the turning model
 			else want = 150;
 		}
 		if (want == m_tickMs) return;

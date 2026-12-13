@@ -38,8 +38,14 @@ namespace Hack
 
 		// the stream's geometry, in design units (the play area of a 636 x 500 page)
 		static constexpr float kTop = 164, kBottom = 486, kCardH = 84, kPitch = 88, kColW = 188, kColGap = 6, kLeft = 30;
-		// the columns move in short steps and stand still in between, so the text stays sharp (no smearing on the phone)
-		static constexpr float kStep = 11;
+		// the columns glide a quarter card quickly and then stand still, so the text is sharp most of the time (no
+		// smearing on the phone) and the motion still looks smooth
+		static constexpr float kStep = 22, kGlide = 0.28f;  // a step, and the part of its time spent moving
+		float Shown() const
+		{
+			const float p = m_scroll / kStep, n = std::floor(p), f = std::min(1.0f, (p - n) / kGlide);
+			return (n + f * f * (3 - 2 * f)) * kStep;
+		}
 		static constexpr int   kMorphMs = 2600;  // the found fragments become the program
 		static constexpr int   kEndMs = 1400;    // a test run plays out before the game ends
 		static constexpr int   kLostMs = 600;    // the last wrong grab flashes before the game ends
@@ -80,7 +86,7 @@ namespace Hack
 		void MoveWindow(int a_dRow, int a_dCol);
 		Grab TakeCard();
 		Card CardAt(long a_row, int a_col) const;
-		float RowY(long a_row) const { return kTop + 4 + float(a_row) * kPitch - std::floor(m_scroll / kStep) * kStep; }
+		float RowY(long a_row) const { return kTop + 4 + float(a_row) * kPitch - Shown(); }
 		long  FirstRow() const;  // the first row (partly) on screen
 		long  SelRow() const { return m_selRow; }
 		int   SelCol() const { return m_selCol; }

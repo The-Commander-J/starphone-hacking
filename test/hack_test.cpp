@@ -365,7 +365,7 @@ namespace
 		CHECK(host.store[kGlobal]["fx"] == "0");
 		app.OnEvent(Event{ kLink, "settings-back", 0, 0, "" });
 		CHECK(app.CurrentView() == App::View::kTarget);
-		CHECK(host.timers["fx"] == 150);  // no effects: the scan still runs
+		CHECK(host.timers["fx"] == 40);  // no effects: the scan and the turning model still run
 		Save(host.screen, "10_target_en_nofx");
 		Key(app, kEnter);
 		CHECK(host.timers["fx"] == 80);  // the build-up runs smooth
@@ -803,7 +803,7 @@ namespace
 		Save(host.screen, "41_stream_build");
 		Tick(app, host, 1300);
 		Save(host.screen, "42_stream_play");
-		CHECK(host.timers["fx"] == 80);
+		CHECK(host.timers["fx"] == 40);
 		// one grab
 		for (int k : app.Mini()->WinningKeys()) {
 			Key(app, k);
