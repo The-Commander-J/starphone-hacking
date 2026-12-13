@@ -165,9 +165,13 @@ namespace Hack
 			if (a_hackFx) {
 				Draw::Scanlines(c, L, fx.tMs, fx.strength);
 				Draw::Glitch(c, L, fx.tMs, fx.strength);
+			} else {
+				// the scan lines over everything on every screen (panels and animations cover the background's own)
+				Draw::ScanRows(c, L, 0, L.promptTop);
 			}
-			// the prompts stay clear of the effects
+			// the prompts stay clear of the effects, but keep the phone's scan lines
 			c.Fill(0, L.promptTop - L.S(4), c.W(), c.H() - L.promptTop + L.S(4), kBg);
+			Draw::ScanRows(c, L, L.promptTop - L.S(4), c.H());
 			Draw::PromptBar(c, L, prompts);
 			return c.Take();
 		}

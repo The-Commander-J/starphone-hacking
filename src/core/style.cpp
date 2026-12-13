@@ -280,9 +280,18 @@ namespace Hack
 			}
 		}
 
+		void ScanRows(Canvas& c, const Layout& L, int a_y0, int a_y1)
+		{
+			for (int y = std::max(0, a_y0); y < std::min(c.H(), a_y1); ++y)
+				if ((y + L.top) % 4 == 0) c.Fill(0, y, c.W(), 1, kInk, 0.025f);
+		}
+
 		void Scanlines(Canvas& c, const Layout& L, int a_tMs, float a_strength)
 		{
-			if (a_strength <= 0.0f) return;
+			if (a_strength <= 0.0f) {
+				ScanRows(c, L, 0, L.promptTop);
+				return;
+			}
 			// the phone's rows again (every fourth screen row), a little stronger once a hack runs
 			for (int y = 0; y < L.promptTop; ++y)
 				if ((y + L.top) % 4 == 0) c.Fill(0, y, c.W(), 1, kInk, 0.02f * a_strength);

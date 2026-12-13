@@ -8,6 +8,7 @@
 namespace Hack
 {
 	// a size for the model when the game gave none (metres: width, height, depth)
+	inline constexpr float kDoorDepth = 0.15f;  // metres: every door is drawn this thick
 	void DefaultSize(Kind a_kind, float a_size[3]);
 	// draws the model in the box: a_angle in degrees, a_build 0..1 (edges one after the other), a_sweep 0..1 a scan plane
 	// running up (outside 0..1: none)

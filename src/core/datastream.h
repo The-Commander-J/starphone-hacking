@@ -6,6 +6,7 @@
 // No drawing here (see datastream_game.cpp).
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <random>
@@ -38,13 +39,13 @@ namespace Hack
 
 		// the stream's geometry, in design units (the play area of a 636 x 500 page)
 		static constexpr float kTop = 164, kBottom = 486, kCardH = 84, kPitch = 88, kColW = 188, kColGap = 6, kLeft = 30;
-		// the columns glide a quarter card quickly and then stand still, so the text is sharp most of the time (no
-		// smearing on the phone) and the motion still looks smooth
-		static constexpr float kStep = 22, kGlide = 0.28f;  // a step, and the part of its time spent moving
+		// the columns stand still most of the time (the text stays sharp and readable) and then all move up by one
+		// card at once in a smooth glide; the glide comes at the end of each interval, so the stream starts still
+		static constexpr float kStep = kPitch, kGlide = 0.3f;  // a step, and the part of its time spent moving
 		float Shown() const
 		{
-			const float p = m_scroll / kStep, n = std::floor(p), f = std::min(1.0f, (p - n) / kGlide);
-			return (n + f * f * (3 - 2 * f)) * kStep;
+			const float p = m_scroll / kStep, n = std::floor(p), f = std::clamp((p - n - (1 - kGlide)) / kGlide, 0.0f, 1.0f);
+			return (n + f * f * f * (f * (f * 6 - 15) + 10)) * kStep;
 		}
 		static constexpr int   kMorphMs = 2600;  // the found fragments become the program
 		static constexpr int   kEndMs = 1400;    // a test run plays out before the game ends

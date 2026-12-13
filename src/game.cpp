@@ -7,6 +7,7 @@
 // also records the change in the save. The lock flag is cleared at once as well, so the object opens right away.
 
 #include "game.h"
+#include "core/wire.h"
 
 #include "RE/Starfield.h"
 #include "SFSE/SFSE.h"
@@ -470,6 +471,7 @@ namespace GameSide
 				a_target.sizeM[0] = std::max(ex, ey);  // the wide side faces the player
 				a_target.sizeM[1] = ez;
 				a_target.sizeM[2] = std::min(ex, ey);
+				if (a_target.kind == Hack::Kind::kDoor) a_target.sizeM[2] = Hack::kDoorDepth;  // the bounds hold the swing
 			}
 			Trace("target: bounds ({:.1f} {:.1f} {:.1f}) .. ({:.1f} {:.1f} {:.1f}), scale {}, {:.2f} x {:.2f} x {:.2f} m{}", base->boundMin.x, base->boundMin.y,
 				base->boundMin.z, base->boundMax.x, base->boundMax.y, base->boundMax.z, ref->scale, ex, ey, ez, box.ok ? "" : " (not usable)");

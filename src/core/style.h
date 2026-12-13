@@ -88,6 +88,7 @@ namespace Hack
 		void SignalBars(Canvas& c, const Layout& L, float xr, float yb, int a_tMs);
 
 		// effects over the finished picture; a_tMs = time since the screen started, a_strength 0 (off) .. 1
+		void ScanRows(Canvas& c, const Layout& L, int a_y0, int a_y1);  // the phone's lines only, every fourth screen row
 		void Scanlines(Canvas& c, const Layout& L, int a_tMs, float a_strength);
 		void Glitch(Canvas& c, const Layout& L, int a_tMs, float a_strength);
 		// a short burst of slices (after a pick): a_age = ms since it started

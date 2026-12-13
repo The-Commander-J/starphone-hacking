@@ -230,10 +230,20 @@ namespace Hack
 		{
 			const float a = angleDeg * 0.0174533f, tilt = 0.32f;  // seen from slightly above: the near side lower, the top closer
 			const float size = std::max({ W, H, D * 0.8f });
-			// one scale for all objects (up to 2.4 m fill the frame), so a weapon case looks small next to a crate;
-			// bigger ones shrink to fit
-			const float scale = std::min(bw, bh) * 0.62f / std::max(size, 2.4f);
-			const float cx = bx + bw / 2, cy = by + bh * 0.53f;
+			// every model fills the frame: as wide as it gets while turning, as high as it is with the floor ring.
+			// The shapes keep their real proportions (a flat weapon case stays flat, a tall locker stays tall).
+			// the model's real reach (a laptop's lid leans out behind its deck)
+			float r = 0, ylo = 0, yhi = 0;
+			for (const V3& v : m.v) {
+				r = std::max(r, std::sqrt(v.x * v.x + v.z * v.z));
+				ylo = std::min(ylo, v.y - H / 2), yhi = std::max(yhi, v.y - H / 2);
+			}
+			if (r <= 0) r = 0.5f * std::sqrt(W * W + D * D), ylo = -H / 2, yhi = H / 2;
+			const float ring = r * 1.08f;
+			const float st = std::sin(tilt), ct = std::cos(tilt);
+			const float top = yhi * ct + r * st, bottom = std::min(ylo * ct - r * st, -H / 2 * ct - ring * st);  // model units, up positive
+			const float scale = std::min(bw * 0.86f / (2 * ring), bh * 0.8f / (top - bottom));
+			const float cx = bx + bw / 2, cy = by + bh * 0.5f + (top + bottom) / 2 * scale;
 			struct P
 			{
 				float x, y, z;
@@ -247,8 +257,8 @@ namespace Hack
 			};
 			// the floor: a ring of dots and a turning mark
 			for (int i = 0; i < 64; ++i) {
-				const float t = float(i) / 64 * 6.2832f, r = size * 0.62f;
-				const P     p = proj({ r * std::cos(t), 0, r * std::sin(t) });
+				const float t = float(i) / 64 * 6.2832f;
+				const P     p = proj({ ring * std::cos(t), 0, ring * std::sin(t) });
 				const bool  mark = std::fmod(t - a * 2 + 62.832f, 6.2832f) < 0.6f;
 				c.Fill(L.X(p.x) - 1, L.Y(p.y) - 1, L.S(mark ? 2.4f : 1.4f), L.S(mark ? 2.4f : 1.4f), mark ? kMainLight : kEdgeDim, mark ? 1.0f : 0.8f);
 			}
@@ -293,7 +303,9 @@ namespace Hack
 	void DrawWire(Canvas& c, const Layout& L, Kind a_kind, const float a_size[3], bool a_round, float bx, float by, float bw, float bh, float a_angle,
 		float a_build, float a_sweep)
 	{
-		const float W = std::max(0.1f, a_size[0]), H = std::max(0.1f, a_size[1]), D = std::max(0.05f, a_size[2]);
+		const float W = std::max(0.1f, a_size[0]), H = std::max(0.1f, a_size[1]);
+		// doors get a standard thickness: their bounds often hold the space the door swings or slides through
+		const float D = a_kind == Kind::kDoor ? kDoorDepth : std::max(0.05f, a_size[2]);
 		Model       m;
 		switch (a_kind) {
 		case Kind::kDoor: m = a_round ? Hatch(W, H, D) : Door(W, H, D); break;
@@ -314,6 +326,9 @@ namespace Hack
 	{
 		std::string m = a_model;
 		for (auto& ch : m) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+		// the side airlocks of ships (port and starboard) are upright and square; the front and rear ones are round
+		for (const char* k : { "stbd", "starboard", "portside", "_port", "port_" })
+			if (m.find(k) != std::string::npos) return false;
 		for (const char* k : { "hatch", "airlock", "round", "circ", "porthole", "iris" })
 			if (m.find(k) != std::string::npos) return true;
 		return a_size[0] > 0 && a_size[1] > 0 && a_size[0] / a_size[1] > 0.8f && a_size[0] / a_size[1] < 1.25f;
