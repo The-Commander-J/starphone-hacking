@@ -186,6 +186,58 @@ namespace GameSide
 			return false;
 		}
 
+		// ---- where the camera looks ----
+		// The player's own X angle stays 0 in Starfield, so the pitch comes from the camera's node: its world rotation
+		// holds the view direction in one of its columns (or rows). Which one is found once, while the player looks
+		// level (it then matches the heading), and kept.
+		int g_camAxis = -1;  // 0..2 column, 3..5 row, +6 negated
+
+		bool CameraDir(float a_yaw, RE::NiPoint3& a_dir, float& a_pitch)
+		{
+			auto* cam = RE::PlayerCamera::GetSingleton();
+			if (!cam) return false;
+			const void* root = nullptr;
+			if (!SafeRead(reinterpret_cast<const char*>(cam) + 0x08, &root, sizeof(root)) || !root) return false;
+			float m[16];  // NiTransform world at 0x80 of the node: 3 rows of 4 floats, then the translation
+			if (!SafeRead(reinterpret_cast<const char*>(root) + 0x80, m, sizeof(m))) return false;
+			auto axis = [&](int i) -> RE::NiPoint3 {
+				const int   k = i % 6;
+				const float sg = i >= 6 ? -1.0f : 1.0f;
+				if (k < 3) return { sg * m[0 * 4 + k], sg * m[1 * 4 + k], sg * m[2 * 4 + k] };
+				return { sg * m[(k - 3) * 4 + 0], sg * m[(k - 3) * 4 + 1], sg * m[(k - 3) * 4 + 2] };
+			};
+			auto unit = [](const RE::NiPoint3& v) {
+				const float l = v.x * v.x + v.y * v.y + v.z * v.z;
+				return std::isfinite(l) && l > 0.9f && l < 1.1f;
+			};
+			const RE::NiPoint3 level{ std::sin(a_yaw), std::cos(a_yaw), 0 };
+			if (g_camAxis < 0) {
+				int   bestI = -1;
+				float bestDot = 0.97f;  // only while looking nearly level
+				for (int i = 0; i < 12; ++i) {
+					const auto v = axis(i);
+					if (!unit(v)) continue;
+					const float d = v.x * level.x + v.y * level.y + v.z * level.z;
+					if (d > bestDot) bestDot = d, bestI = i;
+				}
+				if (bestI < 0) return false;
+				g_camAxis = bestI;
+				REX::INFO("target: the camera looks along axis {}", bestI);
+			}
+			const auto v = axis(g_camAxis);
+			if (!unit(v)) return false;
+			// a sanity check: the view must still turn with the heading
+			const float h = std::sqrt(v.x * v.x + v.y * v.y);
+			if (h > 0.2f && (v.x * level.x + v.y * level.y) / h < 0.7f) {
+				REX::INFO("target: the camera axis does not follow the heading, looked for again");
+				g_camAxis = -1;
+				return false;
+			}
+			a_dir = v;
+			a_pitch = std::asin(std::clamp(-v.z, -1.0f, 1.0f));
+			return true;
+		}
+
 		// ---- one reference ----
 
 		struct Eval
@@ -265,9 +317,26 @@ namespace GameSide
 			const auto  o = ToLocal(ref, b.eye, true), d = ToLocal(ref, b.dir, false);
 			const float t = RayBox(box, o, d, 0, &inside);
 			if (inside || t < 0) return 0;  // rooms and floors around the player do not count
-			// the target itself in this box (a shelf around a safe): not in the way
+			// the target itself in or at this box (a door frame or a wall around a door, a shelf around a safe): not in
+			// the way. Checked at the spot where the line of sight meets the target and at the middle of the target's
+			// box, because a reference's origin often sits at an edge of the object (doors: on the hinge side).
+			const float m = 0.3f * b.unit;
+			auto        near = [&](const RE::NiPoint3& p) {
+                return p.x >= box.min.x - m && p.x <= box.max.x + m && p.y >= box.min.y - m && p.y <= box.max.y + m &&
+                       p.z >= box.min.z - m && p.z <= box.max.z + m;
+			};
+			const RE::NiPoint3 hit{ b.eye.x + b.dir.x * b.before, b.eye.y + b.dir.y * b.before, b.eye.z + b.dir.z * b.before };
+			if (near(ToLocal(ref, hit, true))) return 0;
+			if (const Box tb = BoxOf(b.target, b.unit); tb.ok) {
+				// the middle of the target's box, from its frame into the world and then into this box's frame
+				const RE::NiPoint3 mid{ (tb.min.x + tb.max.x) / 2, (tb.min.y + tb.max.y) / 2, (tb.min.z + tb.max.z) / 2 };
+				const float a = b.target->GetAngleZ(), c = std::cos(a), s = std::sin(a);
+				const auto  tpos = b.target->GetPosition();
+				const RE::NiPoint3 w{ tpos.x + mid.x * c + mid.y * s, tpos.y - mid.x * s + mid.y * c, tpos.z + mid.z };
+				if (near(ToLocal(ref, w, true))) return 0;
+			}
 			const auto tp = ToLocal(ref, b.target->GetPosition(), true);
-			if (tp.x >= box.min.x && tp.x <= box.max.x && tp.y >= box.min.y && tp.y <= box.max.y && tp.z >= box.min.z && tp.z <= box.max.z) return 0;
+			if (near(tp)) return 0;
 			if (t < b.before - 0.3f * b.unit) {
 				*b.by = ref;
 				return 1;
@@ -295,7 +364,10 @@ namespace GameSide
 				if (Guarded(BlockRef, &b) == -1000) ++a_faults;
 			}
 			if (by) {
-				REX::INFO("target: {:08X} hidden behind {:08X}", best.ref->GetFormID(), by->GetFormID());
+				const auto  bb = BoxOf(by, a_unit);
+				const auto  bs = by->GetBaseObject();
+				REX::INFO("target: {:08X} hidden behind {:08X} (type {}, {:.2f} x {:.2f} x {:.2f} m)", best.ref->GetFormID(), by->GetFormID(),
+					bs ? int(bs->GetFormType()) : -1, (bb.max.x - bb.min.x) / a_unit, (bb.max.y - bb.min.y) / a_unit, (bb.max.z - bb.min.z) / a_unit);
 				return {};
 			}
 			return best;
@@ -348,8 +420,15 @@ namespace GameSide
 		}
 		g_step = "position";
 		const auto  pos = player->GetPosition();
-		const float pitch = player->GetAngleX(), yaw = player->GetAngleZ();
-		const RE::NiPoint3 dir{ std::sin(yaw) * std::cos(pitch), std::cos(yaw) * std::cos(pitch), -std::sin(pitch) };
+		float              pitch = player->GetAngleX();
+		const float        yaw = player->GetAngleZ();
+		RE::NiPoint3       dir{ std::sin(yaw) * std::cos(pitch), std::cos(yaw) * std::cos(pitch), -std::sin(pitch) };
+		g_step = "camera";
+		{
+			RE::NiPoint3 cd;
+			float        cp = 0;
+			if (CameraDir(yaw, cd, cp)) dir = cd, pitch = cp;
+		}
 
 		// the game's unit: tried in metres first, then in the old Bethesda units; the one that finds something stays
 		Candidate best;
