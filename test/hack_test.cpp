@@ -246,8 +246,14 @@ namespace
 		app.OnEvent(Event{ kOpen, "", 0, 0, "" });
 		CHECK(app.CurrentView() == App::View::kNoTarget);
 		CHECK(host.page.find("mem:screen") != std::string::npos);
-		Tick(app, host, 200);
+		for (int f : { 150, 250, 300, 400 }) {  // the scan screen opens
+			Tick(app, host, f);
+			Save(host.screen, "1a_open_" + std::to_string(f));
+		}
+		Tick(app, host, 600);
 		Save(host.screen, "1_no_target");
+		Tick(app, host, 1300);
+		Save(host.screen, "1b_search");
 
 		// a door that needs a key
 		// the running scan finds it without a key

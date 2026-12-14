@@ -1,5 +1,10 @@
 StarPhone Hacking („Override“): Hacking-Minispiel für Schlösser, als App für StarPhone Pro Max.
 
+Neu in 0.7.11:
+- Scanbildschirm öffnet sich mit Animation: Das Fenster klappt nach unten auf, Texte entschlüsseln sich, Zeilen erscheinen nacheinander, der Modellrahmen öffnet sich
+- Neuer Aufbau des Scanbildschirms: Zielkarte oben und Modellrahmen rechts an derselben Stelle wie in der Zielansicht
+- Modellrahmen sucht: Geisterbilder von Tür, Container und Terminal bauen sich nacheinander auf, drehen sich und zerfallen („MUSTER: TÜR“ …), dazu flimmerndes Rauschen
+
 Neu in 0.7.10:
 - Datenstrom schneller: Eine neue Seite kommt alle 10 s (Anfänger), 8 s (Fortgeschritten), 6,5 s (Experte) oder 5 s (Meister)
 - Richtig abgegriffene Fragmente leuchten grün auf und bleiben grün markiert

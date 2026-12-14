@@ -329,8 +329,151 @@ namespace Hack
 		return Finish(c, L, s.prompts, s.fx, false);
 	}
 
+	namespace
+	{
+		// the running search: the card on top and the model box on the right sit where the target view has them, so a
+		// found target just builds into them. The screen opens with an animation (s.openAge).
+		Image DrawScan(const MessageScene& s, int w, int h)
+		{
+			Layout     L;
+			Canvas     c = Begin(w, h, s.head, s.fx, L);
+			const int  a = s.openAge < 0 ? 100000 : s.openAge;
+			const int  t = s.fx.tMs;
+			// the panel unfolds downwards from its title bar, a bright edge in front
+			const float unfold = Ramp(a, 0, 420), ue = 1.0f - (1.0f - unfold) * (1.0f - unfold);
+			const float edge = 62 + 30 + (428 - 30) * ue;
+			c.Clip(0, L.Y(edge));
+			Draw::Panel(c, L, 24, 62, 588, 428, s.panelTitle, Decode(s.panelRight, Ramp(a, 200, 300), a, 9));
+			// the card: icon, title, one line of help
+			const float card = Ramp(a, 250, 250);
+			if (card > 0) {
+				Draw::Chamfer(c, L, 40, 102, 556 * (0.3f + 0.7f * card), 58, 10, kRowFill, kMain, 0.95f);
+				c.Fill(L.X(40), L.Y(102), L.S(3), L.S(58), kEdge);
+			}
+			if (card >= 1) {
+				Draw::Chamfer(c, L, 54, 113, 36, 36, 6, kPanelFill, kEdge);
+				const int cx = L.X(72), cy = L.Y(131), r = L.S(11);
+				for (int d = 0; d < 360; d += 3) {
+					const float rad = float(d) * 0.0174533f;
+					c.Dot(cx + int(float(r) * std::cos(rad)), cy + int(float(r) * std::sin(rad)), kMainLight);
+					c.Dot(cx + int(float(r) * 0.35f * std::cos(rad)), cy + int(float(r) * 0.35f * std::sin(rad)), kMainLight);
+				}
+				Radar(c, cx, cy, r, t, kWhite);
+			}
+			Draw::Text(c, L, 104, 113, Decode(c.Fit(s.title, L.F(17), L.S(470)), Ramp(a, 420, 420), a, 1), 17, kInk);
+			Draw::Text(c, L, 104, 139, Decode(c.Fit(s.text, L.F(11), L.S(480)), Ramp(a, 560, 500), a, 2), 11, kDim);
+			LockOn(c, L, 40, 102, 556, 58, s.lockAge);
+
+			// left: the status, a readout that keeps changing, the notes
+			float y = 182;
+			if (a >= 650) {
+				const int   dots = (t / 350) % 4;
+				std::string label = Decode(s.scanLabel, Ramp(a, 650, 250), a, 3);
+				if (a >= 900)
+					for (int i = 0; i < dots; ++i) label += " .";
+				Draw::Spaced(c, L, 48, y, label, 9.5f, 2, kMainLight);
+				const float bw = 266 * Ramp(a, 700, 300);
+				c.Fill(L.X(48), L.Y(y + 18), L.S(bw), L.S(4), kEdgeDim, 0.6f);
+				if (a >= 1000) {
+					const float ph = float(t % 1500) / 1500.0f;
+					c.Fill(L.X(48 + (266 - 70) * (ph < 0.5f ? ph * 2 : 2 - ph * 2)), L.Y(y + 18), L.S(70), L.S(4), kMainLight);
+				}
+			}
+			y += 40;
+			for (int i = 0; i < 4; ++i) {
+				const int start = 800 + i * 90;
+				if (a >= start) {
+					const uint32_t hsh = uint32_t((t / 260 + i * 31) * 2654435761u);
+					char           buf[64];
+					std::snprintf(buf, sizeof(buf), "0x%04X  %02u.%01u M  %s", unsigned(hsh >> 16), (hsh >> 8) % 5, (hsh >> 4) % 10,
+						i == 0 ? "..." : (hsh % 7 == 0 ? "ECHO" : "---"));
+					Draw::Text(c, L, 48, y, Decode(buf, Ramp(a, start, 200), a, 20 + i), 10.5f, i == 0 ? kInk : kMicro);
+				}
+				y += 17;
+			}
+			y += 10;
+			int n = 0;
+			for (const auto& line : s.lines) {
+				const int start = 1100 + n * 120;
+				++n;
+				if (a >= start) {
+					c.Fill(L.X(48), L.Y(y + 7), L.S(5), L.S(5), kEdge);
+					Draw::Text(c, L, 62, y, Decode(c.Fit(line, L.F(13), L.S(256)), Ramp(a, start, 300), a, 30 + n), 13, kInk);
+				}
+				y += 24;
+			}
+
+			// right: the model box searches: ghosts of a door, a container and a terminal build, turn and fade in turn
+			{
+				const float bx = 334, by = 172, bw = 262, bh = 240;
+				const float open = Ramp(a, 500, 300), ease = 1.0f - (1.0f - open) * (1.0f - open);
+				if (open > 0) {
+					const float fh = std::max(2.0f, bh * ease), fy = by + (bh - fh) / 2;
+					Draw::Chamfer(c, L, bx, fy, bw, fh, std::min(10.0f, fh / 2), kPanelFill, open < 1 ? kMainLight : kEdgeDim, 0.9f);
+				}
+				const int   th = std::max(1, L.S(1.5f));
+				const float spread = 1.0f - ease;
+				for (int cx = 0; cx < 2 && open > 0; ++cx)
+					for (int cy = 0; cy < 2; ++cy) {
+						const float px0 = cx ? bx + bw - 6 : bx + 6, py0 = cy ? by + bh - 6 : by + 6;
+						const float px = px0 + (bx + bw / 2 - px0) * spread * 0.6f, py = py0 + (by + bh / 2 - py0) * spread;
+						c.Fill(L.X(cx ? px - 12 : px), L.Y(py), L.S(12), th, open < 1 ? kWhite : kEdge);
+						c.Fill(L.X(px), L.Y(cy ? py - 12 : py), th, L.S(12), open < 1 ? kWhite : kEdge);
+					}
+				if (open >= 1) {
+					const int   sa = a >= 100000 ? t : a - 800;  // the search's own clock
+					const float angle = 25.0f + float(t) * 0.03f;
+					Draw::Spaced(c, L, bx + 14, by + 12, Decode(s.modelTitle, Ramp(a, 800, 300), a, 4), 7, 1.4f, kMainLight);
+					char deg[16];
+					std::snprintf(deg, sizeof(deg), "%03d°", int(std::fmod(angle, 360.0f)));
+					Draw::Spaced(c, L, bx + bw - 14 - Draw::SpacedWidth(c, L, deg, 7, 1), by + 12, deg, 7, 1, kMicro);
+					if (sa >= 0 && !s.patterns.empty()) {
+						constexpr int kCycle = 2600;
+						const int     k = (std::max(0, sa) / kCycle) % 3;
+						const float   p = float(std::max(0, sa) % kCycle) / float(kCycle);
+						static const Kind kKinds[3] = { Kind::kDoor, Kind::kContainer, Kind::kTerminal };
+						float size[3];
+						DefaultSize(kKinds[k], size);
+						const float ix = bx + 2, iy = by + 24, iw = bw - 4, ih = bh - 52;
+						DrawWire(c, L, kKinds[k], size, false, bx, by + 14, bw, bh - 40, angle, p / 0.45f, p < 0.6f ? p / 0.6f : -1.0f);
+						// a ghost: dimmed, and it dissolves at the end of its turn
+						const float fade = 0.5f + 0.5f * Ramp(int(p * 1000), 720, 280);
+						c.Fill(L.X(ix), L.Y(iy), L.S(iw), L.S(ih), kPanelFill, std::min(0.92f, fade));
+						// static: a few flickering points
+						for (int i = 0; i < 26; ++i) {
+							const uint32_t hh = uint32_t((t / 90 + i * 977) * 2654435761u);
+							c.Fill(L.X(ix + float(hh % 1000) / 1000.0f * iw), L.Y(iy + float((hh >> 10) % 1000) / 1000.0f * ih), L.S(1.5f), L.S(1.5f),
+								kMainLight, 0.25f + float((hh >> 20) % 50) / 100.0f);
+						}
+						// what is being tried, and that nothing matches
+						const std::string& pat = s.patterns[std::size_t(k) % s.patterns.size()];
+						const std::string  line = Decode(pat, Ramp(int(p * 1000), 0, 250), sa, 40 + k);
+						Draw::Spaced(c, L, bx + bw / 2 - Draw::SpacedWidth(c, L, pat, 7.5f, 1.2f) / 2, by + bh - 20, line, 7.5f, 1.2f,
+							p > 0.75f && (t / 160) % 2 == 0 ? kAlarm : kDim);
+					}
+				}
+			}
+			// a beam that runs down over the panel
+			if (a >= 1200) {
+				const float by = 100 + float(t % 2400) / 2400.0f * 380.0f;
+				for (int k = 0; k < 10; ++k) c.Fill(L.X(26), L.Y(by - float(k) * 3), L.S(584), L.S(3), kMain, 0.10f * (1.0f - float(k) / 10.0f));
+				c.Fill(L.X(26), L.Y(by), L.S(584), 1, kMainLight, 0.55f);
+			}
+			if (a >= 1300) LiveMark(c, L, 44, 474, t, s.live);
+			if (a >= 1300) Draw::SignalBars(c, L, 600, 480, t);
+			c.NoClip();
+			// the unfolding edge
+			if (unfold < 1) {
+				c.Fill(L.X(24), L.Y(edge) - 1, L.S(588), std::max(2, L.S(2)), kWhite, 0.9f);
+				c.Fill(L.X(24), L.Y(edge - 14), L.S(588), L.S(14), kMain, 0.25f);
+			}
+			return Finish(c, L, s.prompts, s.fx, false);
+		}
+	}
+
 	Image DrawMessage(const MessageScene& s, int w, int h)
 	{
+		if (s.scanning && !s.patterns.empty()) return DrawScan(s, w, h);
 		Layout L;
 		Canvas c = Begin(w, h, s.head, s.fx, L);
 		Draw::Panel(c, L, 24, 62, 588, 428, s.panelTitle, "");

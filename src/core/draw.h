@@ -53,6 +53,9 @@ namespace Hack
 		bool        scanning = false;     // the running search: a radar sweep in the mark
 		int         lockAge = -1;         // ms since a blocked target was found
 		std::string live, scanLabel;      // the running search: the mark bottom left, the status label
+		int         openAge = -1;         // the running search: ms since the scan screen opened (-1: no opening)
+		std::string panelRight, modelTitle;  // the running search: the panel's right label, the model box's title
+		std::vector<std::string> patterns;  // the running search: the kinds the model box tries ("TÜR", ...)
 		Prompts     prompts;
 		Effects     fx;
 	};

@@ -582,11 +582,15 @@ namespace Hack
 				s.panelTitle = T("SCAN LÄUFT", "SCANNING");
 				s.scanning = true;
 				s.title = T("Kein Ziel im Blick", "No target in sight");
-				s.text = T("Stell dich vor eine verschlossene Tür, ein Terminal oder einen Container und schau darauf. Die App erfasst es von selbst.",
-					"Stand in front of a locked door, terminal or container and look at it. The app picks it up by itself.");
+				s.text = T("Schau aus der Nähe auf eine verschlossene Tür, ein Terminal oder einen Container.",
+					"Look closely at a locked door, terminal or container.");
 				s.scanLabel = T("SCANNE BLICKFELD", "SCANNING VIEW");
 				s.lines = { T("Reichweite bis 2,5 m", "Range up to 2.5 m") };
 				if (m_picks >= 0) s.lines.push_back(T("Digipicks im Inventar: ", "Digipicks in your inventory: ") + std::to_string(m_picks));
+				s.panelRight = T("SUCHE SCHLOSS", "LOOKING FOR A LOCK");
+				s.modelTitle = T("MODELL · SUCHE", "MODEL · SEARCH");
+				s.patterns = { T("MUSTER: TÜR", "PATTERN: DOOR"), T("MUSTER: CONTAINER", "PATTERN: CONTAINER"), T("MUSTER: TERMINAL", "PATTERN: TERMINAL") };
+				s.openAge = int(m_host.Millis() - m_screenStart);
 			} else {
 				s.bad = true;
 				s.panelTitle = T("GESPERRT", "BLOCKED");
