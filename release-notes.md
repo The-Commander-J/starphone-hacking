@@ -1,5 +1,11 @@
 StarPhone Hacking („Override“): Hacking-Minispiel für Schlösser, als App für StarPhone Pro Max.
 
+Neu in 0.8.2:
+- Übergang Scan → Ziel: Der Modellrahmen bleibt stehen, darin baut sich direkt das Drahtgitter auf
+- Ziel verloren: Das Drahtgitter zerfällt mit Störstreifen und rotem Flackern („ZIEL VERLOREN · VERBINDUNG ABGEBROCHEN · SIGNAL VERLOREN“), dann kehrt der Scan im selben Rahmen zurück, ohne dass sich das Fenster neu aufklappt
+- Optionen über einen Zahnrad-Button ganz rechts in der Button-Zeile (Scan: Enter; Ziel: ← → bis zum Zahnrad, dann Enter); die Taste ↓ für die Einstellungen entfällt
+- Digipicks werden nur noch als „Digipicks 3“ bzw. „3“ angezeigt
+
 Neu in 0.8.1:
 - Scanner: ruhig und flach, solange nichts anvisiert ist; die Umgebung brummt nur leise mit
 - Schaut man direkt auf ein Objekt ohne hackbares Schloss (bis 3,5 m), schlägt sein Band laut, pulsierend und mit Oberton aus, Welle und Ring werden schneller; unten steht in Gelb/Rot „MÖBEL · UNGÜLTIGES ZIEL“

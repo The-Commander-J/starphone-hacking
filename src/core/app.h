@@ -20,7 +20,7 @@
 namespace Hack
 {
 	inline constexpr const char* kAppId = "commanderj.hacking";
-	inline constexpr const char* kVersion = "0.8.1";
+	inline constexpr const char* kVersion = "0.8.2";
 	inline constexpr int         kAmbRowMs = 90;    // the scanner's waterfall: a row every ... ms
 	inline constexpr int         kScanMs = 400;     // the running search, every ... ms
 	inline constexpr int         kLockOnMs = 800;   // the lock-on animation
@@ -147,6 +147,8 @@ namespace Hack
 		float                     m_excite = 0;      // 0 nothing aimed at .. 1 an object in the line of sight     // rows made so far (each keeps its own noise)
 		bool                      m_hasAmb = false;
 		void                      StepAmbient(int64_t a_now, int a_dt);
+		Target                    m_lost;                // the target that was just lost (its model breaks up)
+		int64_t                   m_lostAt = -100000;
 		int64_t                   m_lockAt = -100000;  // when the current target was found (the lock-on animation)
 		int                       m_misses = 0;
 		int64_t                   m_lastKeyAt = -100000;  // the last key in a game (short animations after it)

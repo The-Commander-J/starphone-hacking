@@ -301,7 +301,9 @@ namespace
 		Tick(app, host, 480);
 		CHECK(app.CurrentView() == App::View::kBlocked);
 		Save(host.screen, "2_blocked");
-		Key(app, kEnter);  // Enter does not start anything
+		Key(app, kEnter);  // Enter opens the options (the cog is the only button), nothing starts
+		CHECK(app.CurrentView() == App::View::kSettings);
+		app.OnEvent(Event{ kLink, "settings-back", 0, 0, "" });
 		CHECK(app.CurrentView() == App::View::kBlocked);
 		// a short glance aside keeps it, a longer one loses it
 		game.target = {};
@@ -328,6 +330,22 @@ namespace
 		const int vib = host.vibrations;
 		Tick(app, host, 900);
 		CHECK(host.vibrations == vib);
+
+		// a look aside: the target is lost, its model breaks up, the scan comes back in the same frame
+		{
+			const Target keep = game.target;
+			game.target = {};
+			Tick(app, host, 900);
+			CHECK(app.CurrentView() == App::View::kNoTarget);
+			for (int f : { 0, 250, 300, 500 }) {
+				Tick(app, host, f);
+				Save(host.screen, "3d_lost_" + std::to_string(f));
+			}
+			game.target = keep;
+			Tick(app, host, 480);
+			CHECK(app.CurrentView() == App::View::kTarget);
+			Tick(app, host, 2000);
+		}
 
 		// start: the intro, keys wait for it
 		Key(app, kEnter);
@@ -404,8 +422,12 @@ namespace
 		CHECK(app.CurrentView() == App::View::kTarget);
 		Save(host.screen, "9_no_picks");
 
-		// settings: effects off, English, no time limit
-		Key(app, kDown);
+		// settings through the cog: effects off, English, no time limit
+		Key(app, kRight);
+		Key(app, kRight);
+		Tick(app, host, 160);
+		Save(host.screen, "9b_cog");
+		Key(app, kEnter);
 		CHECK(app.CurrentView() == App::View::kSettings);
 		CHECK(host.page.find("fx:{on}") != std::string::npos);
 		app.OnEvent(Event{ kLink, "fx:0", 0, 0, "" });

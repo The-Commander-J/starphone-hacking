@@ -216,6 +216,7 @@ namespace Hack
 		                   std::string("target: none"));
 		m_screenStart = m_lastScan = m_host.Millis();
 		m_lockAt = found ? m_screenStart : -100000;
+		m_lostAt = -100000;
 		m_misses = 0;
 		FetchPicks();
 		m_button = m_set.digipicks && m_picks == 0 ? 1 : 0;
@@ -256,6 +257,8 @@ namespace Hack
 		if (!found) {
 			// lost: only after two misses in a row, so a short glance aside does not drop it
 			if (!m_target.found || ++m_misses < 2) return;
+			m_lost = m_target;
+			m_lostAt = m_host.Millis();
 			m_target = {};
 			m_view = View::kNoTarget;
 			m_host.Log("target: lost");
@@ -410,6 +413,7 @@ namespace Hack
 		switch (m_view) {
 		case View::kTarget:
 			if (a_key == kEnter) {
+				if (m_button == 2) return ShowSettings(), 1;          // the cog: options
 				if (m_button == 1) return StartGame(kManualGame), 1;  // the manual way: no digipick
 				if (m_set.digipicks && m_picks == 0) {
 					m_host.Sound("back");
@@ -419,17 +423,16 @@ namespace Hack
 				return 1;
 			}
 			if (a_key == kLeft || a_key == kRight) {
-				m_button = a_key == kRight ? 1 : 0;
+				m_button = std::clamp(m_button + (a_key == kRight ? 1 : -1), 0, 2);
 				m_host.Sound("move");
 				Redraw();
 				return 1;
 			}
-			if (a_key == kDown) return ShowSettings(), 1;
 			if (a_key == kUp) return ShowTest(), 1;
 			return a_key == kBack ? 0 : 1;
 		case View::kNoTarget:
 		case View::kBlocked:
-			if (a_key == kDown) return ShowSettings(), 1;
+			if (a_key == kEnter) return ShowSettings(), 1;  // the cog is the only button here
 			if (a_key == kUp) return ShowTest(), 1;
 			return a_key == kBack ? 0 : 1;
 		case View::kTest: {
@@ -581,7 +584,7 @@ namespace Hack
 			s.rows.push_back({ T("SCHLOSS", "LOCK"), lvl });
 			s.rows.push_back({ "SECURITY", mini->Name(de) });
 			s.rows.push_back({ T("KOSTEN", "COST"), !m_set.digipicks ? T("Keine", "None") : T("1 Digipick / Versuch", "1 digipick / try") });
-			s.rows.push_back({ "DIGIPICKS", m_picks < 0 ? T("unbekannt", "unknown") : std::to_string(m_picks) + T(" im Inventar", " in your inventory") });
+			s.rows.push_back({ "DIGIPICKS", m_picks < 0 ? T("unbekannt", "unknown") : std::to_string(m_picks) });
 			mini->Start(m_target.level, true, 1);
 			s.rows.push_back({ T("ZEIT", "TIME"), m_set.timeLimit ? std::to_string(mini->TimeMs() / 1000) + " s" : T("ohne Limit", "no limit") });
 			s.buttonOff = m_set.digipicks && m_picks == 0;
@@ -589,8 +592,8 @@ namespace Hack
 			s.button = T("HACK STARTEN", "START HACK");
 			s.button2 = T("MANUELL", "MANUAL");
 			s.selected = m_button;
-			s.prompts = { { "← →", T("Auswahl", "Choose") }, { "Enter", T("Starten", "Start") }, { "↑", T("Test", "Test") },
-				{ "↓", T("Optionen", "Options") }, { BackKey(), T("Zurück", "Back") } };
+			s.prompts = { { "← →", T("Auswahl", "Choose") }, { "Enter", m_button == 2 ? T("Optionen", "Options") : T("Starten", "Start") },
+				{ "↑", T("Test", "Test") }, { BackKey(), T("Zurück", "Back") } };
 			s.lockAge = int(m_host.Millis() - m_lockAt);
 			if (s.lockAge < kLockOnMs) s.panelRight = T("ZIEL ERFASST", "TARGET ACQUIRED");
 			s.live = T("LIVE-SCAN AKTIV", "LIVE SCAN ON");
@@ -621,11 +624,18 @@ namespace Hack
 					"Look closely at a locked door, terminal or container.");
 				s.scanLabel = T("SCANNE BLICKFELD", "SCANNING VIEW");
 				s.lines = { T("Reichweite bis 2,5 m", "Range up to 2.5 m") };
-				if (m_picks >= 0) s.lines.push_back(T("Digipicks im Inventar: ", "Digipicks in your inventory: ") + std::to_string(m_picks));
+				if (m_picks >= 0) s.lines.push_back("Digipicks " + std::to_string(m_picks));
 				s.panelRight = T("SUCHE SCHLOSS", "LOOKING FOR A LOCK");
 				s.modelTitle = T("MODELL · SUCHE", "MODEL · SEARCH");
 				s.patterns = { T("MUSTER: TÜR", "PATTERN: DOOR"), T("MUSTER: CONTAINER", "PATTERN: CONTAINER"), T("MUSTER: TERMINAL", "PATTERN: TERMINAL") };
 				s.openAge = int(m_host.Millis() - m_screenStart);
+				s.lostAge = int(m_host.Millis() - m_lostAt);
+				s.lostKind = m_lost.kind;
+				for (int i = 0; i < 3; ++i) s.lostSize[i] = m_lost.sizeM[i];
+				s.lostRound = m_lost.kind == Kind::kDoor && RoundDoor(m_lost.model, m_lost.sizeM);
+				s.lostTitle = T("ZIEL VERLOREN", "TARGET LOST");
+				s.lostLabel = T("VERBINDUNG ABGEBROCHEN", "LINK DROPPED");
+				s.lostSignal = T("SIGNAL VERLOREN", "SIGNAL LOST");
 				s.scanStyle = m_hasAmb ? m_set.scanStyle : 0;
 				s.amb = m_amb;
 				s.excite = m_excite;
@@ -655,7 +665,8 @@ namespace Hack
 					T("Türen, die ein Terminal steuert, bleiben zu", "Doors that a terminal controls stay shut"),
 					T("So bleiben Quests unberührt", "So quests stay untouched") };
 			}
-			s.prompts = { { "↑", T("Testmenü", "Test menu") }, { "↓", T("Einstellungen", "Settings") }, { BackKey(), T("Zurück", "Back") } };
+			s.prompts = { { "Enter", T("Optionen", "Options") }, { "↑", T("Testmenü", "Test menu") }, { BackKey(), T("Zurück", "Back") } };
+			s.gear = s.gearSel = true;
 			s.lockAge = int(m_host.Millis() - m_lockAt);
 			s.live = T("LIVE-SCAN AKTIV", "LIVE SCAN ON");
 			draw = [s, w, h]() { return DrawMessage(s, w, h); };

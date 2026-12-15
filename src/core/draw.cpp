@@ -44,6 +44,30 @@ namespace Hack
 		// the target view builds up when a target is found: texts decode from random signs, rows come one by one
 		float Ramp(int a_age, int a_from, int a_len) { return std::clamp(float(a_age - a_from) / float(a_len), 0.0f, 1.0f); }
 
+		// the options button: a cog in a small chamfered box at the right end of the button row
+		void GearButton(Canvas& c, const Layout& L, bool a_sel, float a_in = 1.0f)
+		{
+			if (a_in <= 0) return;
+			const float x = 560, y = 428, w = 36, h = 36, cx = x + w / 2, cy = y + h / 2;
+			Draw::Chamfer(c, L, x, y, w, h, 8, a_sel ? kMain : kSlotFill, a_sel ? kWhite : kEdge, a_in);
+			const Rgb col = a_sel ? kWhite : kMainLight;
+			for (int i = 0; i < 8; ++i) {  // the teeth
+				const float an = float(i) * 0.7854f + 0.39f;
+				SmoothLine(c, L, cx + 6.5f * std::cos(an), cy + 6.5f * std::sin(an), cx + 10.5f * std::cos(an), cy + 10.5f * std::sin(an), 3.2f, col, a_in);
+			}
+			float px = 0, py = 0;
+			for (int q = 0; q <= 32; ++q) {  // the wheel and its hole
+				const float an = float(q) / 32 * 6.2832f, X = cx + 7.5f * std::cos(an), Y = cy + 7.5f * std::sin(an);
+				if (q > 0) SmoothLine(c, L, px, py, X, Y, 2.0f, col, a_in);
+				px = X, py = Y;
+			}
+			for (int q = 0; q <= 20; ++q) {
+				const float an = float(q) / 20 * 6.2832f, X = cx + 2.8f * std::cos(an), Y = cy + 2.8f * std::sin(an);
+				if (q > 0) SmoothLine(c, L, px, py, X, Y, 1.4f, col, a_in);
+				px = X, py = Y;
+			}
+		}
+
 		// a_p 0..1: how much of the text has settled; a few random signs run ahead of it, the rest is not there yet
 		std::string Decode(const std::string& a_text, float a_p, int a_age, int a_salt)
 		{
@@ -279,7 +303,7 @@ namespace Hack
 		// right: the object as a turning wireframe; the frame opens from its middle, then the model builds
 		{
 			const float bx = 334, by = 172, bw = 262, bh = 240;
-			const float open = Ramp(a, 150, 280), ease = 1.0f - (1.0f - open) * (1.0f - open);
+			const float open = 1.0f, ease = 1.0f;  // the frame is already there from the scan screen: only the model builds
 			if (open > 0) {
 				const float fh = std::max(2.0f, bh * ease), fy = by + (bh - fh) / 2;
 				Draw::Chamfer(c, L, bx, fy, bw, fh, std::min(10.0f, fh / 2), kPanelFill, open < 1 ? kMainLight : kEdgeDim, 0.9f);
@@ -295,13 +319,13 @@ namespace Hack
 				}
 			if (open >= 1) {
 				const float angle = 25.0f + float(s.fx.tMs) * 0.02f;
-				Draw::Spaced(c, L, bx + 14, by + 12, Decode(s.modelTitle, Ramp(a, 430, 300), a, 3), 7, 1.4f, kMainLight);
+				Draw::Spaced(c, L, bx + 14, by + 12, Decode(s.modelTitle, Ramp(a, 100, 300), a, 3), 7, 1.4f, kMainLight);
 				char deg[16];
 				std::snprintf(deg, sizeof(deg), "%03d°", int(std::fmod(angle, 360.0f)));
 				if (a >= 500) Draw::Spaced(c, L, bx + bw - 14 - Draw::SpacedWidth(c, L, deg, 7, 1), by + 12, deg, 7, 1, kMicro);
 				float size[3] = { s.size[0], s.size[1], s.size[2] };
 				if (size[0] <= 0 || size[1] <= 0 || size[2] <= 0) DefaultSize(s.kind, size);
-				const int wa = a - 430;  // the model's own age
+				const int wa = a - 150;  // the model's own age
 				DrawWire(c, L, s.kind, size, s.round, bx, by + 14, bw, bh - 40, angle, float(wa) / 1200.0f, wa < 1300 ? float(wa) / 1300.0f : -1.0f);
 				const std::string st = Decode(s.sizeText, Ramp(a, 1400, 350), a, 4);
 				Draw::Spaced(c, L, bx + bw / 2 - Draw::SpacedWidth(c, L, s.sizeText, 7.5f, 1.2f) / 2, by + bh - 20, st, 7.5f, 1.2f, kDim);
@@ -325,6 +349,7 @@ namespace Hack
 			Draw::Spaced(c, L, x + 16, 438, Decode(txt, Ramp(a, 1250 + b * 130, 260), a, 6 + b), 12, 1.5f, off ? kDim : (sel ? kWhite : kMainLight), ease);
 			bx += bw + 14;
 		}
+		GearButton(c, L, s.selected == 2, Ramp(a, 1450, 220));  // slides in after the other buttons
 		LiveMark(c, L, 44, 474, s.fx.tMs, s.live);
 		Draw::SignalBars(c, L, 600, 480, s.fx.tMs);
 		return Finish(c, L, s.prompts, s.fx, false);
@@ -485,15 +510,17 @@ namespace Hack
 		{
 			Layout     L;
 			Canvas     c = Begin(w, h, s.head, s.fx, L);
-			const int  a = s.openAge < 0 ? 100000 : s.openAge;
+			const bool lost = s.lostAge >= 0 && s.lostAge < kLostMs + 1200;  // a target was just lost: the frame stays
+			const int  a = lost ? std::min(s.openAge < 0 ? 100000 : s.openAge, 420 + s.lostAge) : (s.openAge < 0 ? 100000 : s.openAge);
 			const int  t = s.fx.tMs;
 			// the panel unfolds downwards from its title bar, a bright edge in front
 			const float unfold = Ramp(a, 0, 420), ue = 1.0f - (1.0f - unfold) * (1.0f - unfold);
 			const float edge = 62 + 30 + (428 - 30) * ue;
 			c.Clip(0, L.Y(edge));
-			Draw::Panel(c, L, 24, 62, 588, 428, s.panelTitle, Decode(s.panelRight, Ramp(a, 200, 300), a, 9));
+			const bool lostNow = s.lostAge >= 0 && s.lostAge < kLostMs;
+			Draw::Panel(c, L, 24, 62, 588, 428, lostNow ? s.lostTitle : s.panelTitle, lostNow ? s.lostLabel : Decode(s.panelRight, Ramp(a, 200, 300), a, 9));
 			// the card: icon, title, one line of help
-			const float card = Ramp(a, 250, 250);
+			const float card = lost ? 1.0f : Ramp(a, 250, 250);
 			if (card > 0) {
 				Draw::Chamfer(c, L, 40, 102, 556 * (0.3f + 0.7f * card), 58, 10, kRowFill, kMain, 0.95f);
 				c.Fill(L.X(40), L.Y(102), L.S(3), L.S(58), kEdge);
@@ -554,7 +581,7 @@ namespace Hack
 			// right: the model box searches: ghosts of a door, a container and a terminal build, turn and fade in turn
 			{
 				const float bx = 334, by = 172, bw = 262, bh = 240;
-				const float open = Ramp(a, 500, 300), ease = 1.0f - (1.0f - open) * (1.0f - open);
+				const float open = lost ? 1.0f : Ramp(a, 500, 300), ease = 1.0f - (1.0f - open) * (1.0f - open);
 				if (open > 0) {
 					const float fh = std::max(2.0f, bh * ease), fy = by + (bh - fh) / 2;
 					Draw::Chamfer(c, L, bx, fy, bw, fh, std::min(10.0f, fh / 2), kPanelFill, open < 1 ? kMainLight : kEdgeDim, 0.9f);
@@ -569,13 +596,31 @@ namespace Hack
 						c.Fill(L.X(px), L.Y(cy ? py - 12 : py), th, L.S(12), open < 1 ? kWhite : kEdge);
 					}
 				if (open >= 1) {
-					const int   sa = a >= 100000 ? t : a - 800;  // the search's own clock
+					const int   sa = lost ? s.lostAge - kLostMs : (a >= 100000 ? t : a - 800);  // the search's own clock
 					const float angle = 25.0f + float(t) * 0.03f;
-					Draw::Spaced(c, L, bx + 14, by + 12, Decode(s.modelTitle, Ramp(a, 800, 300), a, 4), 7, 1.4f, kMainLight);
+					if (lostNow) {
+						// the lost target's model breaks up: its edges go, slices jump aside, red flicker
+						const float k = float(s.lostAge) / float(kLostMs);
+						float size[3] = { s.lostSize[0], s.lostSize[1], s.lostSize[2] };
+						if (size[0] <= 0 || size[1] <= 0 || size[2] <= 0) DefaultSize(s.lostKind, size);
+						DrawWire(c, L, s.lostKind, size, s.lostRound, bx, by + 14, bw, bh - 40, 25.0f + float(t) * 0.02f, 1.0f - k * 1.15f, -1.0f);
+						const float ix = bx + 2, iy = by + 24, iw = bw - 4, ih = bh - 52;
+						for (int i = 0; i < 7; ++i) {
+							const uint32_t hh = uint32_t((t / 60 + i * 131) * 2654435761u);
+							const float    sy = iy + float(hh % 1000) / 1000.0f * ih, sh = 2 + float((hh >> 10) % 9);
+							c.Fill(L.X(ix), L.Y(sy), L.S(iw), L.S(sh), (hh >> 20) % 3 == 0 ? kAlarm : kPanelFill, (hh >> 20) % 3 == 0 ? 0.25f * (1 - k) + 0.1f : 0.8f);
+						}
+						c.Fill(L.X(ix), L.Y(iy), L.S(iw), L.S(ih), kPanelFill, std::min(0.9f, k * k));
+						Draw::Spaced(c, L, bx + 14, by + 12, s.lostLabel, 7, 1.4f, kAlarm);
+						const std::string& sl = s.lostSignal;
+						Draw::Spaced(c, L, bx + bw / 2 - Draw::SpacedWidth(c, L, sl, 7.5f, 1.2f) / 2, by + bh - 20, sl, 7.5f, 1.2f, (t / 150) % 2 == 0 ? kAlarm : kDim);
+					} else
+					Draw::Spaced(c, L, bx + 14, by + 12, Decode(s.modelTitle, lost ? Ramp(s.lostAge, kLostMs, 300) : Ramp(a, 800, 300), lost ? s.lostAge : a, 4), 7, 1.4f, kMainLight);
 					char deg[16];
 					std::snprintf(deg, sizeof(deg), "%03d°", int(std::fmod(angle, 360.0f)));
-					Draw::Spaced(c, L, bx + bw - 14 - Draw::SpacedWidth(c, L, deg, 7, 1), by + 12, deg, 7, 1, kMicro);
-					if (sa >= 0 && s.scanStyle > 0) {
+					if (!lostNow) Draw::Spaced(c, L, bx + bw - 14 - Draw::SpacedWidth(c, L, deg, 7, 1), by + 12, deg, 7, 1, kMicro);
+					if (lostNow) {
+					} else if (sa >= 0 && s.scanStyle > 0) {
 						if (s.scanStyle == 1) EchoSpectrum(c, L, s, bx, by, bw, bh, t);
 						else if (s.scanStyle == 2) EchoWaterfall(c, L, s, bx, by, bw, bh, t);
 						else EchoRing(c, L, s, bx, by, bw, bh, t);
@@ -611,8 +656,9 @@ namespace Hack
 				for (int k = 0; k < 10; ++k) c.Fill(L.X(26), L.Y(by - float(k) * 3), L.S(584), L.S(3), kMain, 0.10f * (1.0f - float(k) / 10.0f));
 				c.Fill(L.X(26), L.Y(by), L.S(584), 1, kMainLight, 0.55f);
 			}
-			if (a >= 1300) LiveMark(c, L, 44, 474, t, s.live);
-			if (a >= 1300) Draw::SignalBars(c, L, 600, 480, t);
+			if (s.gear) GearButton(c, L, s.gearSel, lost ? 1.0f : Ramp(a, 1300, 250));
+			if (a >= 1300 || lost) LiveMark(c, L, 44, 474, t, s.live);
+			if (a >= 1300 || lost) Draw::SignalBars(c, L, 600, 480, t);
 			c.NoClip();
 			// the unfolding edge
 			if (unfold < 1) {
@@ -690,6 +736,7 @@ namespace Hack
 			for (int k = 0; k < 10; ++k) c.Fill(L.X(26), L.Y(by - float(k) * 3), L.S(584), L.S(3), kMain, 0.10f * (1.0f - float(k) / 10.0f));
 			c.Fill(L.X(26), L.Y(by), L.S(584), 1, kMainLight, 0.55f);
 		}
+		if (s.gear) GearButton(c, L, s.gearSel);
 		LiveMark(c, L, 44, 474, s.fx.tMs, s.live);
 		Draw::SignalBars(c, L, 600, 480, s.fx.tMs);
 		return Finish(c, L, s.prompts, s.fx, false);

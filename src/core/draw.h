@@ -44,6 +44,8 @@ namespace Hack
 		bool                                             round = false;  // a round door (hatch)
 	};
 
+	inline constexpr int kLostMs = 900;  // a lost target's model breaks up
+
 	struct MessageScene
 	{
 		HeadInfo    head;
@@ -62,7 +64,13 @@ namespace Hack
 		int                      ambRows = 0;    // rows made so far
 		std::vector<std::string> bandNames;      // per band (kBands)
 		std::string              noLock, noEcho, invalid;
-		float                    excite = 0;     // 0 nothing aimed at .. 1 an object in the line of sight (not hackable)
+		float                    excite = 0;
+		int                      lostAge = -1;   // ms since the target was lost (the model breaks up), -1 none
+		Kind                     lostKind = Kind::kOther;
+		float                    lostSize[3] = { 0, 0, 0 };
+		bool                     lostRound = false;
+		std::string              lostTitle, lostLabel, lostSignal;  // "ZIEL VERLOREN" ...
+		bool                     gear = false, gearSel = false;   // the options button (a cog) at the right of the button row     // 0 nothing aimed at .. 1 an object in the line of sight (not hackable)
 		Prompts     prompts;
 		Effects     fx;
 	};
