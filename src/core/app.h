@@ -20,7 +20,7 @@
 namespace Hack
 {
 	inline constexpr const char* kAppId = "commanderj.hacking";
-	inline constexpr const char* kVersion = "0.8.0";
+	inline constexpr const char* kVersion = "0.8.1";
 	inline constexpr int         kAmbRowMs = 90;    // the scanner's waterfall: a row every ... ms
 	inline constexpr int         kScanMs = 400;     // the running search, every ... ms
 	inline constexpr int         kLockOnMs = 800;   // the lock-on animation
@@ -143,7 +143,8 @@ namespace Hack
 		Ambient                   m_amb, m_ambWant;  // the scanner's echo: shown (gliding) and the newest reading
 		std::vector<Ambient>      m_ambHist;         // the waterfall's rows, oldest first
 		int64_t                   m_ambRowAt = 0;
-		int                       m_ambRows = 0;     // rows made so far (each keeps its own noise)
+		int                       m_ambRows = 0;
+		float                     m_excite = 0;      // 0 nothing aimed at .. 1 an object in the line of sight     // rows made so far (each keeps its own noise)
 		bool                      m_hasAmb = false;
 		void                      StepAmbient(int64_t a_now, int a_dt);
 		int64_t                   m_lockAt = -100000;  // when the current target was found (the lock-on animation)

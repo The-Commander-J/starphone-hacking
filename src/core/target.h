@@ -66,6 +66,8 @@ namespace Hack
 	{
 		float strength[kBands] = {};
 		float bearing[kBands] = {};
+		int   aimed = -1;      // the band of the object the line of sight hits (nothing to hack there), -1 none
+		float aimedDist = 0;   // metres to it
 	};
 
 	// the app opens only what a digipick could open: novice .. master

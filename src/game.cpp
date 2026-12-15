@@ -353,6 +353,8 @@ namespace GameSide
 			float              unit;
 			float*             sum;   // per band: the sum of the weights
 			float*             side;  // per band: the weights times the bearing
+			int*               aimed;    // the band of the nearest object the line of sight hits
+			float*             aimedAt;  // and where (game units along the line of sight)
 		};
 
 		int AmbRef(void* a_ctx)
@@ -386,6 +388,15 @@ namespace GameSide
 			if (band == Hack::kBandStatic) w *= 0.12f;  // walls and floors are everywhere: a low hum
 			const float bear = std::clamp((vx * a.right.x + vy * a.right.y) / d / 0.84f, -1.0f, 1.0f);
 			a.sum[band] += w, a.side[band] += w * bear;
+			// what the player looks straight at (not walls and floors: those are no target)
+			if (band != Hack::kBandStatic && d < 4.0f) {
+				if (const Box box = BoxOf(ref, a.unit); box.ok) {
+					const auto  o = ToLocal(ref, a.eye, true), dl = ToLocal(ref, a.dir, false);
+					bool        inside = false;
+					const float t = RayBox(box, o, dl, 0.05f * a.unit, &inside);
+					if (t >= 0 && !inside && t < 3.5f * a.unit && t < *a.aimedAt) *a.aimedAt = t, *a.aimed = band;
+				}
+			}
 			// a lock out of reach: a strong echo of its own, but never a find
 			if (const auto* lock = LockOf(ref); lock && lock->IsLocked() && d > 2.5f) {
 				a.sum[Hack::kBandLockedFar] += w * 1.6f, a.side[Hack::kBandLockedFar] += w * 1.6f * bear;
@@ -511,16 +522,20 @@ namespace GameSide
 			const RE::NiPoint3 eye{ pos.x, pos.y, pos.z + 1.6f * unit };
 			const RE::NiPoint3 right{ std::cos(yaw), -std::sin(yaw), 0 };
 			float sum[Hack::kBands] = {}, side[Hack::kBands] = {};
+			int   aimed = -1;
+			float aimedAt = 1e9f;
 			for (uint32_t i = 0; i < refs.size; ++i) {
 				RE::TESObjectREFR* ref = nullptr;
 				if (!SafeRead(refs.data + i, &ref, sizeof(ref)) || !ref) continue;
-				Amb a{ ref, eye, dir, right, unit, sum, side };
+				Amb a{ ref, eye, dir, right, unit, sum, side, &aimed, &aimedAt };
 				Guarded(AmbRef, &a);
 			}
 			for (int b = 0; b < Hack::kBands; ++b) {
 				m_ambient.strength[b] = 1.0f - std::exp(-sum[b] * 1.4f);
 				m_ambient.bearing[b] = sum[b] > 1e-4f ? std::clamp(side[b] / sum[b], -1.0f, 1.0f) : 0.0f;
 			}
+			m_ambient.aimed = aimed;
+			m_ambient.aimedDist = aimed >= 0 ? aimedAt / unit : 0.0f;
 			m_hasAmbient = true;
 			return false;
 		}

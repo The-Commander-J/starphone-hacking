@@ -339,17 +339,29 @@ namespace Hack
 			return float((h >> 9) % 1000) / 1000.0f;
 		}
 
-		// the spectrum at u (0..1 across 2..8 GHz): a noise floor and one peak per kind of object, never full
-		float Spectrum(const Ambient& a, float u, int a_bin, int a_seed)
+		// the spectrum at u (0..1 across 2..8 GHz): a noise floor and one peak per kind of object, never full.
+		// a_excite 0: nothing aimed at, a calm and low picture; 1: an object in the line of sight (nothing to hack
+		// there) rings loud in its band, pulses, jitters and throws an overtone
+		float Spectrum(const Ambient& a, float u, int a_bin, int a_seed, float a_excite, int a_tMs)
 		{
-			float v = 0.06f + 0.08f * Noise(a_bin, a_seed);
+			const float e = std::clamp(a_excite, 0.0f, 1.0f);
+			float       v = 0.03f + 0.04f * Noise(a_bin, a_seed) + e * 0.07f * Noise(a_bin + 77, a_seed);
+			const float gain = 0.4f + 0.25f * e;  // the surroundings: soft while nothing is aimed at
 			for (int b = 0; b < kBands; ++b) {
 				if (a.strength[b] < 0.01f) continue;
 				const float c = (float(b) + 0.5f) / float(kBands) + a.bearing[b] * 0.035f, w = 0.036f;
-				const float flick = 0.82f + 0.18f * Noise(b * 31 + a_bin, a_seed / 2);
-				v += a.strength[b] * 0.8f * std::exp(-((u - c) / w) * ((u - c) / w)) * flick;
+				const float flick = 0.85f + 0.15f * Noise(b * 31 + a_bin, a_seed / 2);
+				v += a.strength[b] * gain * std::exp(-((u - c) / w) * ((u - c) / w)) * flick;
 			}
-			return std::min(v, 0.86f);
+			if (a.aimed >= 0 && e > 0.01f) {
+				const float near = std::clamp(1.2f - a.aimedDist / 3.5f, 0.45f, 1.0f);
+				const float pulse = 0.62f + 0.18f * std::sin(float(a_tMs) * 0.011f) + 0.14f * Noise(a_bin, a_seed * 3 + 5);
+				const float c = (float(a.aimed) + 0.5f) / float(kBands) + 0.012f * std::sin(float(a_tMs) * 0.007f), w = 0.05f;
+				v += e * near * pulse * std::exp(-((u - c) / w) * ((u - c) / w));
+				const float c2 = std::fmod(c + 0.33f, 1.0f);  // an overtone
+				v += e * near * pulse * 0.35f * std::exp(-((u - c2) / 0.03f) * ((u - c2) / 0.03f));
+			}
+			return std::min(v, 0.9f);
 		}
 
 		// the strongest echo: its band, or -1 if all is quiet
@@ -361,20 +373,22 @@ namespace Hack
 				if (a.strength[b] > bv) bv = a.strength[b], best = b;
 			return best;
 		}
+		int Marked(const MessageScene& s) { return s.amb.aimed >= 0 && s.excite > 0.3f ? s.amb.aimed : Strongest(s.amb); }
 		float BandU(const Ambient& a, int b) { return std::clamp((float(b) + 0.5f) / float(kBands) + a.bearing[b] * 0.035f, 0.0f, 1.0f); }
 
 		void EchoLabel(Canvas& c, const Layout& L, const MessageScene& s, float bx, float by, float bw, float bh, int t)
 		{
-			const int   b = Strongest(s.amb);
+			const bool  aimed = s.amb.aimed >= 0 && s.amb.aimed < int(s.bandNames.size()) && s.excite > 0.3f;
+			const int   b = aimed ? s.amb.aimed : Strongest(s.amb);
 			std::string text = s.noEcho + " · " + s.noLock;
 			if (b >= 0 && b < int(s.bandNames.size())) {
 				char ghz[16];
 				std::snprintf(ghz, sizeof(ghz), "%.1f GHZ", 2.0f + BandU(s.amb, b) * 6.0f);
 				if (s.noLock.rfind("KEIN", 0) == 0) std::replace(ghz, ghz + std::strlen(ghz), '.', ',');  // German
-				text = s.bandNames[std::size_t(b)] + " " + ghz + " · " + s.noLock;
+				text = aimed ? s.bandNames[std::size_t(b)] + " · " + s.invalid : s.bandNames[std::size_t(b)] + " " + ghz + " · " + s.noLock;
 			}
-			const bool warn = b == kBandLockedFar && (t / 220) % 2 == 0;
-			Draw::Spaced(c, L, bx + bw / 2 - Draw::SpacedWidth(c, L, text, 7.5f, 1.2f) / 2, by + bh - 20, text, 7.5f, 1.2f, warn ? kAlarm : kDim);
+			const bool warn = (b == kBandLockedFar && !aimed && (t / 220) % 2 == 0) || (aimed && (t / 300) % 2 == 0);
+			Draw::Spaced(c, L, bx + bw / 2 - Draw::SpacedWidth(c, L, text, 7.5f, 1.2f) / 2, by + bh - 20, text, 7.5f, 1.2f, warn ? kAlarm : (aimed ? kGold : kDim));
 		}
 
 		void EchoSpectrum(Canvas& c, const Layout& L, const MessageScene& s, float bx, float by, float bw, float bh, int t)
@@ -384,7 +398,7 @@ namespace Hack
 			for (int g = 0; g <= 8; ++g) c.Fill(L.X(x0 + (x1 - x0) * float(g) / 8), L.Y(y0), 1, L.S(y1 - y0), kEdgeDim, 0.4f);
 			const int n = 36;
 			for (int i = 0; i < n; ++i) {
-				const float u = float(i) / float(n - 1), v = Spectrum(s.amb, u, i, t / 90);
+				const float u = float(i) / float(n - 1), v = Spectrum(s.amb, u, i, t / 90, s.excite, t);
 				const float x = x0 + (x1 - x0) * u, h = (y1 - y0) * 0.9f * v;
 				c.Fill(L.X(x - 2), L.Y(y1 - h), L.S(4), L.S(h), kMain, 0.85f);
 				c.Fill(L.X(x - 2), L.Y(y1 - h), L.S(4), L.S(1.2f), kMainLight);
@@ -392,13 +406,14 @@ namespace Hack
 			// the oscilloscope: it swings where the spectrum is strong
 			float px = 0, py = 0;
 			for (int q = 0; q <= 120; ++q) {
-				const float u = float(q) / 120, amp = Spectrum(s.amb, u, q / 3, t / 90) - 0.08f;
-				const float y = (y0 + y1) / 2 - 34 * amp * std::sin(u * 46 + float(t) * 0.012f) - 3 * std::sin(u * 90 + float(t) * 0.02f);
+				const float u = float(q) / 120, amp = Spectrum(s.amb, u, q / 3, t / 90, s.excite, t) - 0.05f;
+				const float sp = 0.008f + 0.014f * s.excite;
+				const float y = (y0 + y1) / 2 - (26 + 22 * s.excite) * amp * std::sin(u * 46 + float(t) * sp) - (1.5f + 3 * s.excite) * std::sin(u * 90 + float(t) * sp * 1.7f);
 				const float x = x0 + (x1 - x0) * u;
 				if (q > 0) SmoothLine(c, L, px, py, x, y, 1.2f, kWhite, 0.85f);
 				px = x, py = y;
 			}
-			if (const int b = Strongest(s.amb); b >= 0) {
+			if (const int b = Marked(s); b >= 0) {
 				const float x = x0 + (x1 - x0) * BandU(s.amb, b);
 				c.Fill(L.X(x), L.Y(y0), 1, L.S(y1 - y0), kAlarm, 0.7f);
 			}
@@ -415,13 +430,13 @@ namespace Hack
 				const int      seed = s.ambRows - r;
 				const float    y = y0 + float(r) * rh;
 				for (int i = 0; i < n; ++i) {
-					const float u = float(i) / float(n - 1), v = Spectrum(a, u, i, seed);
+					const float u = float(i) / float(n - 1), v = Spectrum(a, u, i, seed, a.aimed >= 0 ? 1.0f : 0.0f, seed * 90);
 					const float x = x0 + (x1 - x0) * float(i) / float(n);
 					const Rgb   col = v > 0.7f ? kWhite : (v > 0.4f ? kMainLight : kMain);
 					c.Fill(L.X(x), L.Y(y), L.S((x1 - x0) / float(n) - 0.5f), L.S(rh - 0.6f), col, std::clamp(0.15f + v, 0.0f, 1.0f));
 				}
 			}
-			if (const int b = Strongest(s.amb); b >= 0) {
+			if (const int b = Marked(s); b >= 0) {
 				const float x = x0 + (x1 - x0) * BandU(s.amb, b);
 				c.Fill(L.X(x), L.Y(y0), 1, L.S(y1 - y0), kAlarm, 0.75f);
 				c.Frame(L.X(x - 8), L.Y(y0 - 2), L.S(16), L.S(9), 1, kAlarm);
@@ -432,10 +447,10 @@ namespace Hack
 		void EchoRing(Canvas& c, const Layout& L, const MessageScene& s, float bx, float by, float bw, float bh, int t)
 		{
 			const float cx = bx + bw / 2, cy = by + bh / 2 - 4, R = 44;
-			const float spin = float(t) * 0.0006f;
+			const float spin = float(t) * (0.0003f + 0.0009f * s.excite);
 			const int   n = 64;
 			for (int i = 0; i < n; ++i) {
-				const float u = float(i) / float(n), a = u * 6.2832f + spin, v = Spectrum(s.amb, u, i, t / 90);
+				const float u = float(i) / float(n), a = u * 6.2832f + spin, v = Spectrum(s.amb, u, i, t / 90, s.excite, t);
 				const float r1 = R + 5 + 46 * v;
 				SmoothLine(c, L, cx + R * std::cos(a), cy + R * std::sin(a), cx + r1 * std::cos(a), cy + r1 * std::sin(a), 2.0f,
 					v > 0.55f ? kMainLight : kEdge, 0.5f + 0.5f * std::min(1.0f, v * 1.4f));
@@ -447,7 +462,7 @@ namespace Hack
 			float px = 0, py = 0;
 			for (int q = 0; q <= 120; ++q) {
 				const float a = float(q) / 120 * 6.2832f;
-				const float r = R - 10 + (2 + 6 * total) * std::sin(a * 7 + float(t) * 0.025f) + 3 * std::sin(a * 13 - float(t) * 0.018f);
+				const float r = R - 10 + (1.5f + 4 * total + 7 * s.excite) * std::sin(a * 7 + float(t) * (0.012f + 0.02f * s.excite)) + (1 + 3 * s.excite) * std::sin(a * 13 - float(t) * 0.018f);
 				const float x = cx + r * std::cos(a), y = cy + r * std::sin(a);
 				if (q > 0) SmoothLine(c, L, px, py, x, y, 1.1f, kWhite, 0.85f);
 				px = x, py = y;
@@ -456,7 +471,7 @@ namespace Hack
 				const float a = float(q) / 48 * 6.2832f;
 				c.Fill(L.X(cx + (R - 24) * std::cos(a)), L.Y(cy + (R - 24) * std::sin(a)), L.S(1.2f), L.S(1.2f), kEdgeDim);
 			}
-			if (const int b = Strongest(s.amb); b >= 0) {
+			if (const int b = Marked(s); b >= 0) {
 				const float a = BandU(s.amb, b) * 6.2832f + spin;
 				SmoothLine(c, L, cx, cy, cx + (R + 54) * std::cos(a), cy + (R + 54) * std::sin(a), 1.0f, kAlarm, 0.75f);
 			}

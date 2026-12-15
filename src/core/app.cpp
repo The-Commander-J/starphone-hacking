@@ -209,6 +209,7 @@ namespace Hack
 		if (m_hasAmb) {
 			m_amb = m_ambWant;
 			m_ambHist.assign(64, m_amb);  // the waterfall starts full
+			m_excite = m_amb.aimed >= 0 ? 1.0f : 0.0f;
 		}
 		m_view = !found ? View::kNoTarget : (Hackable(m_target.level) ? View::kTarget : View::kBlocked);
 		m_host.Log(found ? "target: " + KindName(m_target.kind) + " \"" + m_target.name + "\" level " + std::to_string(m_target.level) :
@@ -226,6 +227,8 @@ namespace Hack
 	void App::StepAmbient(int64_t a_now, int a_dt)
 	{
 		const float k = std::clamp(float(a_dt) / 350.0f, 0.0f, 1.0f);
+		m_excite += ((m_ambWant.aimed >= 0 ? 1.0f : 0.0f) - m_excite) * std::clamp(float(a_dt) / 250.0f, 0.0f, 1.0f);
+		m_amb.aimed = m_ambWant.aimed, m_amb.aimedDist = m_ambWant.aimedDist;
 		for (int b = 0; b < kBands; ++b) {
 			m_amb.strength[b] += (m_ambWant.strength[b] - m_amb.strength[b]) * k;
 			m_amb.bearing[b] += (m_ambWant.bearing[b] - m_amb.bearing[b]) * k;
@@ -625,6 +628,8 @@ namespace Hack
 				s.openAge = int(m_host.Millis() - m_screenStart);
 				s.scanStyle = m_hasAmb ? m_set.scanStyle : 0;
 				s.amb = m_amb;
+				s.excite = m_excite;
+				s.invalid = T("UNGÜLTIGES ZIEL", "INVALID TARGET");
 				s.ambHist = m_ambHist;
 				s.ambRows = m_ambRows;
 				s.bandNames = German() ? std::vector<std::string>{ "TÜR", "CONTAINER", "TERMINAL", "MÖBEL", "STRUKTUR", "PERSON", "MECHANIK", "SIGNAL ZU SCHWACH" } :

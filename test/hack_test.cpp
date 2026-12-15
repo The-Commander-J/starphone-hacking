@@ -261,9 +261,15 @@ namespace
 			app.OnEvent(Event{ kLink, "scan:" + std::to_string(style), 0, 0, "" });
 			app.OnEvent(Event{ kLink, "settings-back", 0, 0, "" });
 			CHECK(app.CurrentView() == App::View::kNoTarget);
+			game.amb.aimed = -1;
 			Tick(app, host, 3000);
 			Save(host.screen, std::string("1e_echo_") + names[style]);
 			// the strongest echo is the far lock: never a find
+			CHECK(app.CurrentView() == App::View::kNoTarget);
+			// looking straight at a cabinet that has no lock: loud, but an invalid target
+			game.amb.aimed = kBandFurniture, game.amb.aimedDist = 1.4f;
+			Tick(app, host, 1500);
+			Save(host.screen, std::string("1f_aimed_") + names[style]);
 			CHECK(app.CurrentView() == App::View::kNoTarget);
 		}
 	}

@@ -61,7 +61,8 @@ namespace Hack
 		std::vector<Ambient>     ambHist;        // the waterfall's rows, oldest first
 		int                      ambRows = 0;    // rows made so far
 		std::vector<std::string> bandNames;      // per band (kBands)
-		std::string              noLock, noEcho;
+		std::string              noLock, noEcho, invalid;
+		float                    excite = 0;     // 0 nothing aimed at .. 1 an object in the line of sight (not hackable)
 		Prompts     prompts;
 		Effects     fx;
 	};
