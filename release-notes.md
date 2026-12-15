@@ -1,5 +1,8 @@
 StarPhone Hacking („Override“): Hacking-Minispiel für Schlösser, als App für StarPhone Pro Max.
 
+Neu in 0.8.3:
+- Leitungsnetz im neuen Stil „Steckplätze“: dezente Kacheln mit vier Anschlüssen am Rand (die benutzten leuchten), ein kleiner Chip in der Mitte und Doppelleitungen; wo Strom fließt, laufen Datenpakete ruhig von IN weg
+
 Neu in 0.8.2:
 - Übergang Scan → Ziel: Der Modellrahmen bleibt stehen, darin baut sich direkt das Drahtgitter auf
 - Ziel verloren: Das Drahtgitter zerfällt mit Störstreifen und rotem Flackern („ZIEL VERLOREN · VERBINDUNG ABGEBROCHEN · SIGNAL VERLOREN“), dann kehrt der Scan im selben Rahmen zurück, ohne dass sich das Fenster neu aufklappt

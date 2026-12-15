@@ -2,6 +2,7 @@
 #include "core/draw.h"
 #include "core/minigame.h"
 #include "core/pipes.h"
+#include "core/wire.h"
 
 #include <algorithm>
 #include <cmath>
@@ -54,19 +55,6 @@ namespace Hack
 				uint8_t(float(a.b) + (float(b.b) - float(a.b)) * t) };
 		}
 
-		// a thick line from the centre outwards at an angle (0 = up, clockwise, degrees)
-		void Arm(Canvas& c, const Layout& L, float cx, float cy, float deg, float len, float thick, Rgb col, float alpha = 1.0f)
-		{
-			const float rad = deg * 0.0174533f;
-			const float dx = std::sin(rad), dy = -std::cos(rad);
-			const int   t = std::max(1, L.S(thick));
-			const int   n = std::max(1, L.S(len));
-			for (int i = 0; i <= n; ++i) {
-				const float d = float(i) / L.s;
-				c.Fill(L.X(cx + dx * d) - t / 2, L.Y(cy + dy * d) - t / 2, t, t, col, alpha);
-			}
-		}
-
 		struct Moments
 		{
 			int turnAgo = -100000;
@@ -112,7 +100,6 @@ namespace Hack
 			const bool  below = p.Sinks().size() > 1;
 			const float T = std::min(470.0f / (float(C) + 2.4f), 316.0f / (float(R) + (below ? 1.0f : 0.2f)));
 			const float gx = 318 - T * float(C) / 2, gy = 166;
-			const float casing = T * 0.34f, core = T * 0.12f;
 			auto flow = [&](int dist) {  // a pulse that runs from the source
 				return 0.5f + 0.5f * std::sin(float(tMs) / 140.0f - float(dist) * 0.9f);
 			};
@@ -122,53 +109,101 @@ namespace Hack
 				if (m.fillFrom < 0 || dist < m.fillFrom) return 1.0f;
 				return std::clamp(float(m.turnAgo - (dist - m.fillFrom) * kFlowStep) / float(kFlowStep), 0.0f, 1.0f);
 			};
-			const Rgb kOffCase{ 52, 38, 68 }, kOffCore{ 96, 82, 118 };
+			// the look: every tile a quiet socket board with its four ports on the rim (the used ones lit), a small chip
+			// in the middle and a two-wire bus to each used port; where power flows, data packets run away from IN
+			const float k = T / 44.0f;
+			auto dirv = [](float deg, float& dx, float& dy) {
+				const float rad = deg * 0.0174533f;
+				dx = std::sin(rad), dy = -std::cos(rad);
+			};
+			// the side the power comes in by, per tile with power (bit of Pipes::Side)
+			auto entry = [&](int r, int col) -> int {
+				const int d = power[std::size_t(r * C + col)];
+				if (d < 0) return -1;
+				if (d == 0 && r == p.Source().r && col == p.Source().c) return p.Source().side;
+				const uint8_t t = p.At(r, col);
+				static const int kDr[4] = { -1, 0, 1, 0 }, kDc[4] = { 0, 1, 0, -1 };
+				for (int s = 0; s < 4; ++s) {
+					if (!(t & (1 << s))) continue;
+					const int rr = r + kDr[s], cc = col + kDc[s];
+					if (rr < 0 || rr >= R || cc < 0 || cc >= C) continue;
+					if ((p.At(rr, cc) & (1 << ((s + 2) % 4))) && power[std::size_t(rr * C + cc)] == d - 1) return 1 << s;
+				}
+				return -1;
+			};
+			const float flowAt = float(tMs) / 2400.0f;  // the packets: one tile in 2.4 s, two per tile
 			for (int r = 0; r < R; ++r)
 				for (int col = 0; col < C; ++col) {
 					const float x = gx + T * float(col), y = gy + T * float(r);
 					const bool  cur = !p.Over() && r == p.CursorR() && col == p.CursorC();
 					const int   dist = power[std::size_t(r * C + col)];
 					const float fill = filled(dist);
-					Draw::Chamfer(c, L, x + 2, y + 2, T - 4, T - 4, 6, cur ? kMain : (fill >= 1 ? Rgb{ 34, 20, 50 } : kRowFill), cur ? kWhite : kEdgeDim,
-						cur ? 0.4f : 1.0f);
-					const Rgb offCase = cur ? Rgb{ 96, 72, 120 } : kOffCase, offCore = cur ? Rgb{ 228, 218, 240 } : kOffCore;
-					c.Fill(L.X(x + 6), L.Y(y + T - 8), L.S(2), L.S(2), kEdgeDim);
+					const bool  on = fill > 0;
+					Draw::Chamfer(c, L, x + 3 * k, y + 3 * k, T - 6 * k, T - 6 * k, 5 * k, on ? Rgb{ 30, 18, 46 } : kRowFill, kEdgeDim, 0.9f);
 					const float cx = x + T / 2, cy = y + T / 2;
 					float       turn = 0;
 					if (r == m.turnR && col == m.turnC && m.turnAgo >= 0 && m.turnAgo < 160) {
-						const float k = float(m.turnAgo) / 160.0f;
-						turn = -90.0f * (1.0f - k) * (1.0f - k);
+						const float q = float(m.turnAgo) / 160.0f;
+						turn = -90.0f * (1.0f - q) * (1.0f - q);
 					}
 					const uint8_t t = p.At(r, col);
-					const Rgb     onCore = Mix(kMainLight, kWhite, flow(std::max(0, dist)));
-					const float   arm = T / 2 - 1;
-					// the pipe without power, then the energy over it (a glow under the lit path)
-					for (int pass = 0; pass < 2; ++pass)
-						for (int d = 0; d < 4; ++d)
-							if (t & (1 << d)) Arm(c, L, cx, cy, float(d) * 90.0f + turn, arm, pass ? core : casing, pass ? offCore : offCase);
-					c.Fill(L.X(cx - casing / 2), L.Y(cy - casing / 2), L.S(casing), L.S(casing), offCase);
-					if (fill > 0) {
-						const float len = arm * fill;
-						for (int pass = 0; pass < 3; ++pass)
+					const float   rim = T / 2 - 3 * k;
+					// the ports on the rim
+					for (int d = 0; d < 4; ++d) {
+						float dx, dy;
+						dirv(float(d) * 90.0f + turn, dx, dy);
+						const bool  used = t & (1 << d);
+						const Rgb   col2 = used ? (on ? kMainLight : kEdge) : kEdgeDim;
+						const float px = cx + dx * rim, py = cy + dy * rim, hx = -dy * 5 * k, hy = dx * 5 * k;
+						SmoothLine(c, L, px - hx, py - hy, px + hx, py + hy, 3 * k, col2, used ? 1.0f : 0.6f);
+					}
+					// the bus: dim, and bright as far as the energy has come
+					for (int d = 0; d < 4; ++d) {
+						if (!(t & (1 << d))) continue;
+						float dx, dy;
+						dirv(float(d) * 90.0f + turn, dx, dy);
+						const float ox = -dy * 1.8f * k, oy = dx * 1.8f * k, ex = cx + dx * T / 2, ey = cy + dy * T / 2;
+						for (float sgn : { -1.0f, 1.0f }) {
+							SmoothLine(c, L, cx + ox * sgn, cy + oy * sgn, ex + ox * sgn, ey + oy * sgn, 1.0f * k, kEdge, 0.45f);
+							if (on) {
+								const float fx = cx + dx * T / 2 * fill, fy = cy + dy * T / 2 * fill;
+								SmoothLine(c, L, cx + ox * sgn, cy + oy * sgn, fx + ox * sgn, fy + oy * sgn, 1.0f * k, fill < 1 ? kWhite : kMainLight, 0.95f);
+							}
+						}
+					}
+					// the chip
+					Draw::Chamfer(c, L, cx - 6 * k, cy - 6 * k, 12 * k, 12 * k, 1, on ? kMain : kBg, on ? kMainLight : kEdgeDim, on ? 0.75f : 1.0f);
+					if (fill > 0 && fill < 1) c.Fill(L.X(x + 3 * k), L.Y(y + 3 * k), L.S(T - 6 * k), L.S(T - 6 * k), kWhite, 0.10f * (1.0f - fill));
+					// the packets: in along the side the power comes from, out along all the others
+					const int src = fill >= 1 && turn == 0 ? entry(r, col) : -1;
+					if (src > 0) {
+						const float ps = 3.2f * k;
+						for (int n = int(std::floor((float(dist) - flowAt) / 0.5f)) - 1;; ++n) {
+							const float f = flowAt + float(n) * 0.5f;
+							if (f < float(dist)) continue;
+							if (f >= float(dist) + 1) break;
+							const float u = f - float(dist);
 							for (int d = 0; d < 4; ++d) {
 								if (!(t & (1 << d))) continue;
-								const float deg = float(d) * 90.0f + turn;
-								if (pass == 0) Arm(c, L, cx, cy, deg, len, casing * 1.7f, kMain, 0.22f);
-								else if (pass == 1) Arm(c, L, cx, cy, deg, len, casing, kMain);
-								else Arm(c, L, cx, cy, deg, len, core, fill < 1 ? kWhite : onCore);
+								const bool in = (1 << d) == src;
+								if (in != (u < 0.5f)) continue;
+								float dx, dy;
+								dirv(float(d) * 90.0f, dx, dy);
+								const float a = in ? 1.0f - u / 0.5f : (u - 0.5f) / 0.5f;  // 0 centre .. 1 rim
+								const float px = cx + dx * T / 2 * a, py = cy + dy * T / 2 * a;
+								c.Fill(L.X(px - ps / 2), L.Y(py - ps / 2), L.S(ps), L.S(ps), kWhite);
 							}
-						c.Fill(L.X(cx - casing / 2), L.Y(cy - casing / 2), L.S(casing), L.S(casing), kMain);
-						c.Fill(L.X(cx - core), L.Y(cy - core), L.S(core * 2), L.S(core * 2), fill < 1 ? kWhite : onCore);
-						if (fill < 1) c.Fill(L.X(x + 2), L.Y(y + 2), L.S(T - 4), L.S(T - 4), kWhite, 0.12f * (1.0f - fill));
-					} else c.Fill(L.X(cx - core), L.Y(cy - core), L.S(core * 2), L.S(core * 2), offCore);
+						}
+					}
 					if (cur) {
-						// the chosen tile: a bright frame and brackets that breathe
+						Draw::Chamfer(c, L, x + 1, y + 1, T - 2, T - 2, 6 * k, kMain, kWhite, 0.25f);
+						// brackets that breathe
 						const float o = 3.0f + 2.0f * std::sin(float(tMs) / 140.0f);
-						const float k = 9;
+						const float kk = 9;
 						const int   th = std::max(2, L.S(2.5f));
 						auto        corner = [&](float px, float py, float dx, float dy) {
-                            c.Fill(L.X(std::min(px, px + dx * k)), L.Y(py) - (dy < 0 ? th : 0), L.S(k), th, kWhite);
-                            c.Fill(L.X(px) - (dx < 0 ? th : 0), L.Y(std::min(py, py + dy * k)), th, L.S(k), kWhite);
+                            c.Fill(L.X(std::min(px, px + dx * kk)), L.Y(py) - (dy < 0 ? th : 0), L.S(kk), th, kWhite);
+                            c.Fill(L.X(px) - (dx < 0 ? th : 0), L.Y(std::min(py, py + dy * kk)), th, L.S(kk), kWhite);
 						};
 						corner(x - o, y - o, 1, 1);
 						corner(x + T + o, y - o, -1, 1);
@@ -186,10 +221,10 @@ namespace Hack
 				Draw::Text(c, L, x - tw / 2, y - 6, a_text, 9, a_on ? kWhite : kAlarm);
 			};
 			auto stub = [&](float x0, float y0, float x1, float y1, bool a_on) {
-				const float deg = std::abs(x1 - x0) > std::abs(y1 - y0) ? (x1 > x0 ? 90.0f : 270.0f) : (y1 > y0 ? 180.0f : 0.0f);
-				const float len = std::abs(x1 - x0) + std::abs(y1 - y0);
-				Arm(c, L, x0, y0, deg, len, casing, a_on ? kMain : Rgb{ 52, 38, 68 });
-				Arm(c, L, x0, y0, deg, len, core, a_on ? kMainLight : Rgb{ 96, 82, 118 });
+				const bool  h = std::abs(x1 - x0) > std::abs(y1 - y0);
+				const float ox = h ? 0 : 1.8f * k, oy = h ? 1.8f * k : 0;
+				for (float sgn : { -1.0f, 1.0f })
+					SmoothLine(c, L, x0 + ox * sgn, y0 + oy * sgn, x1 + ox * sgn, y1 + oy * sgn, 1.0f * k, a_on ? kMainLight : kEdge, a_on ? 0.95f : 0.45f);
 			};
 			const float sy = gy + T * (float(p.Source().r) + 0.5f);
 			stub(gx - T * 0.55f, sy, gx, sy, true);
