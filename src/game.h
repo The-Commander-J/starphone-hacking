@@ -16,6 +16,7 @@ namespace GameSide
 		bool Unlock(uint32_t a_formId, std::string& a_why) override;
 		int  Digipicks() override;
 		bool TakeDigipick(std::string& a_why) override;
+		bool GetAmbient(Hack::Ambient& a_out) override;
 
 		// the work, without the guard (public for the guard's callbacks)
 		bool FindTargetUnguarded(Hack::Target& a_target);
@@ -34,6 +35,8 @@ namespace GameSide
 	private:
 		std::string m_trace;
 		uint32_t    m_lastId = 0xFFFFFFFF;
+		Hack::Ambient m_ambient;
+		bool          m_hasAmbient = false;
 		float m_unitsPerMetre = 0;  // 0 = not known yet (1 if the game works in metres, about 70 in old Bethesda units)
 	};
 }

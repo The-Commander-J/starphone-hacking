@@ -141,6 +141,7 @@ namespace Hack
 		if (m_host.StoreGet(kGlobal, "time", v)) m_set.timeLimit = v != "0";
 		if (m_host.StoreGet(kGlobal, "picks", v)) m_set.digipicks = v != "0";
 		if (m_host.StoreGet(kGlobal, "lang", v)) m_set.language = std::clamp(std::atoi(v.c_str()), 0, 2);
+		if (m_host.StoreGet(kGlobal, "scan", v)) m_set.scanStyle = std::clamp(std::atoi(v.c_str()), 0, 3);
 	}
 
 	void App::SaveSettings()
@@ -151,6 +152,8 @@ namespace Hack
 		m_host.StoreSet(kGlobal, "time", &tl);
 		m_host.StoreSet(kGlobal, "picks", &dp);
 		m_host.StoreSet(kGlobal, "lang", &lang);
+		const std::string scan = std::to_string(m_set.scanStyle);
+		m_host.StoreSet(kGlobal, "scan", &scan);
 	}
 
 	void App::ShowSettings()
@@ -168,6 +171,9 @@ namespace Hack
 		     (m_set.digipicks ? "true" : "false") + ", \"sub\": " + Json(T("Ein Versuch kostet einen Digipick", "A try costs a digipick")) + " },";
 		p += "{ \"choice\": [" + Json(T("Automatisch", "Automatic")) + ", \"Deutsch\", \"English\"], \"to\": \"lang:{i}\", \"selected\": " +
 		     std::to_string(m_set.language) + ", \"label\": " + Json(T("Sprache", "Language")) + " },";
+		p += "{ \"choice\": [" + Json(T("Muster", "Patterns")) + ", " + Json(T("Frequenz", "Spectrum")) + ", " + Json(T("Wasserfall", "Waterfall")) + ", " +
+		     Json(T("Ringspektrum", "Ring spectrum")) + "], \"to\": \"scan:{i}\", \"selected\": " + std::to_string(m_set.scanStyle) +
+		     ", \"label\": " + Json(T("Scanner-Anzeige", "Scanner display")) + " },";
 		p += "{ \"note\": " + Json(std::string("Override ") + kVersion) + " } ] }";
 		m_host.SetPage(p);
 	}
@@ -198,6 +204,12 @@ namespace Hack
 		m_target = {};
 		const bool found = m_gameIf.FindTarget(m_target) && m_target.found;
 		if (!found) m_target = {};
+		m_hasAmb = !found && m_gameIf.GetAmbient(m_ambWant);
+		m_ambHist.clear();
+		if (m_hasAmb) {
+			m_amb = m_ambWant;
+			m_ambHist.assign(64, m_amb);  // the waterfall starts full
+		}
 		m_view = !found ? View::kNoTarget : (Hackable(m_target.level) ? View::kTarget : View::kBlocked);
 		m_host.Log(found ? "target: " + KindName(m_target.kind) + " \"" + m_target.name + "\" level " + std::to_string(m_target.level) :
 		                   std::string("target: none"));
@@ -209,12 +221,30 @@ namespace Hack
 		Show();
 	}
 
+	// the scanner's echo glides to the newest reading (the game is read every kScanMs), and the waterfall keeps a
+	// row every kAmbRowMs
+	void App::StepAmbient(int64_t a_now, int a_dt)
+	{
+		const float k = std::clamp(float(a_dt) / 350.0f, 0.0f, 1.0f);
+		for (int b = 0; b < kBands; ++b) {
+			m_amb.strength[b] += (m_ambWant.strength[b] - m_amb.strength[b]) * k;
+			m_amb.bearing[b] += (m_ambWant.bearing[b] - m_amb.bearing[b]) * k;
+		}
+		if (a_now - m_ambRowAt >= kAmbRowMs) {
+			m_ambRowAt = a_now;
+			m_ambHist.push_back(m_amb);
+			++m_ambRows;
+			if (m_ambHist.size() > 64) m_ambHist.erase(m_ambHist.begin());
+		}
+	}
+
 	void App::Rescan()
 	{
 		m_lastScan = m_host.Millis();
 		FetchPicks();
 		Target     t;
 		const bool found = m_gameIf.FindTarget(t) && t.found;
+		if (!found) m_hasAmb = m_gameIf.GetAmbient(m_ambWant);
 		if (found && m_target.found && t.formId == m_target.formId) {
 			m_target.distM = t.distM;
 			m_misses = 0;
@@ -357,6 +387,7 @@ namespace Hack
 			m_lastSecond = sec;
 		}
 		const bool scanning = m_view == View::kTarget || m_view == View::kNoTarget || m_view == View::kBlocked;
+		if (m_view == View::kNoTarget && m_hasAmb) StepAmbient(now, dt);
 		if (scanning && now - m_lastScan >= kScanMs) {
 			const auto before = m_target.formId;
 			const auto view = m_view;
@@ -479,6 +510,7 @@ namespace Hack
 			else if (t.rfind("time:", 0) == 0) m_set.timeLimit = t == "time:1";
 			else if (t.rfind("picks:", 0) == 0) m_set.digipicks = t == "picks:1";
 			else if (t.rfind("lang:", 0) == 0) m_set.language = std::clamp(std::atoi(t.c_str() + 5), 0, 2);
+			else if (t.rfind("scan:", 0) == 0) m_set.scanStyle = std::clamp(std::atoi(t.c_str() + 5), 0, 3);
 			else if (t == "settings-back") {
 				Scan();
 				return 0;
@@ -591,6 +623,19 @@ namespace Hack
 				s.modelTitle = T("MODELL · SUCHE", "MODEL · SEARCH");
 				s.patterns = { T("MUSTER: TÜR", "PATTERN: DOOR"), T("MUSTER: CONTAINER", "PATTERN: CONTAINER"), T("MUSTER: TERMINAL", "PATTERN: TERMINAL") };
 				s.openAge = int(m_host.Millis() - m_screenStart);
+				s.scanStyle = m_hasAmb ? m_set.scanStyle : 0;
+				s.amb = m_amb;
+				s.ambHist = m_ambHist;
+				s.ambRows = m_ambRows;
+				s.bandNames = German() ? std::vector<std::string>{ "TÜR", "CONTAINER", "TERMINAL", "MÖBEL", "STRUKTUR", "PERSON", "MECHANIK", "SIGNAL ZU SCHWACH" } :
+				                         std::vector<std::string>{ "DOOR", "CONTAINER", "TERMINAL", "FURNITURE", "STRUCTURE", "PERSON", "MECHANISM", "SIGNAL TOO WEAK" };
+				s.noLock = T("KEIN SCHLOSS", "NO LOCK");
+				s.noEcho = T("KEIN ECHO", "NO ECHO");
+				if (s.scanStyle > 0) {
+					static const char* kTitles[2][4] = { { "", "MODELL · FREQUENZ", "MODELL · WASSERFALL", "MODELL · RINGSPEKTRUM" },
+						{ "", "MODEL · SPECTRUM", "MODEL · WATERFALL", "MODEL · RING SPECTRUM" } };
+					s.modelTitle = kTitles[German() ? 0 : 1][s.scanStyle];
+				}
 			} else {
 				s.bad = true;
 				s.panelTitle = T("GESPERRT", "BLOCKED");

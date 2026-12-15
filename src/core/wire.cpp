@@ -322,6 +322,11 @@ namespace Hack
 		WireOf(c, L, m, W, H, D, bx, by, bw, bh, a_angle, std::clamp(a_build, 0.0f, 1.0f), a_sweep);
 	}
 
+	void SmoothLine(Canvas& c, const Layout& L, float x0, float y0, float x1, float y1, float a_th, Rgb a_col, float a_alpha)
+	{
+		Seg(c, L, x0, y0, x1, y1, a_th, a_col, a_alpha);
+	}
+
 	bool RoundDoor(const std::string& a_model, const float a_size[3])
 	{
 		std::string m = a_model;

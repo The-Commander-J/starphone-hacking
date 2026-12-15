@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -331,6 +332,138 @@ namespace Hack
 
 	namespace
 	{
+		// ---- the scanner's echo: the surroundings as a spectrum (never a find: that is the target view's job) ----
+		float Noise(int a_bin, int a_seed)
+		{
+			const uint32_t h = uint32_t(a_bin * 2654435761u) ^ uint32_t(a_seed * 40503u + 0x9E37u);
+			return float((h >> 9) % 1000) / 1000.0f;
+		}
+
+		// the spectrum at u (0..1 across 2..8 GHz): a noise floor and one peak per kind of object, never full
+		float Spectrum(const Ambient& a, float u, int a_bin, int a_seed)
+		{
+			float v = 0.06f + 0.08f * Noise(a_bin, a_seed);
+			for (int b = 0; b < kBands; ++b) {
+				if (a.strength[b] < 0.01f) continue;
+				const float c = (float(b) + 0.5f) / float(kBands) + a.bearing[b] * 0.035f, w = 0.036f;
+				const float flick = 0.82f + 0.18f * Noise(b * 31 + a_bin, a_seed / 2);
+				v += a.strength[b] * 0.8f * std::exp(-((u - c) / w) * ((u - c) / w)) * flick;
+			}
+			return std::min(v, 0.86f);
+		}
+
+		// the strongest echo: its band, or -1 if all is quiet
+		int Strongest(const Ambient& a)
+		{
+			int   best = -1;
+			float bv = 0.08f;
+			for (int b = 0; b < kBands; ++b)
+				if (a.strength[b] > bv) bv = a.strength[b], best = b;
+			return best;
+		}
+		float BandU(const Ambient& a, int b) { return std::clamp((float(b) + 0.5f) / float(kBands) + a.bearing[b] * 0.035f, 0.0f, 1.0f); }
+
+		void EchoLabel(Canvas& c, const Layout& L, const MessageScene& s, float bx, float by, float bw, float bh, int t)
+		{
+			const int   b = Strongest(s.amb);
+			std::string text = s.noEcho + " · " + s.noLock;
+			if (b >= 0 && b < int(s.bandNames.size())) {
+				char ghz[16];
+				std::snprintf(ghz, sizeof(ghz), "%.1f GHZ", 2.0f + BandU(s.amb, b) * 6.0f);
+				if (s.noLock.rfind("KEIN", 0) == 0) std::replace(ghz, ghz + std::strlen(ghz), '.', ',');  // German
+				text = s.bandNames[std::size_t(b)] + " " + ghz + " · " + s.noLock;
+			}
+			const bool warn = b == kBandLockedFar && (t / 220) % 2 == 0;
+			Draw::Spaced(c, L, bx + bw / 2 - Draw::SpacedWidth(c, L, text, 7.5f, 1.2f) / 2, by + bh - 20, text, 7.5f, 1.2f, warn ? kAlarm : kDim);
+		}
+
+		void EchoSpectrum(Canvas& c, const Layout& L, const MessageScene& s, float bx, float by, float bw, float bh, int t)
+		{
+			const float x0 = bx + 16, x1 = bx + bw - 16, y0 = by + 30, y1 = by + bh - 32;
+			for (int g = 0; g <= 4; ++g) c.Fill(L.X(x0), L.Y(y0 + (y1 - y0) * float(g) / 4), L.S(x1 - x0), 1, kEdgeDim, 0.7f);
+			for (int g = 0; g <= 8; ++g) c.Fill(L.X(x0 + (x1 - x0) * float(g) / 8), L.Y(y0), 1, L.S(y1 - y0), kEdgeDim, 0.4f);
+			const int n = 36;
+			for (int i = 0; i < n; ++i) {
+				const float u = float(i) / float(n - 1), v = Spectrum(s.amb, u, i, t / 90);
+				const float x = x0 + (x1 - x0) * u, h = (y1 - y0) * 0.9f * v;
+				c.Fill(L.X(x - 2), L.Y(y1 - h), L.S(4), L.S(h), kMain, 0.85f);
+				c.Fill(L.X(x - 2), L.Y(y1 - h), L.S(4), L.S(1.2f), kMainLight);
+			}
+			// the oscilloscope: it swings where the spectrum is strong
+			float px = 0, py = 0;
+			for (int q = 0; q <= 120; ++q) {
+				const float u = float(q) / 120, amp = Spectrum(s.amb, u, q / 3, t / 90) - 0.08f;
+				const float y = (y0 + y1) / 2 - 34 * amp * std::sin(u * 46 + float(t) * 0.012f) - 3 * std::sin(u * 90 + float(t) * 0.02f);
+				const float x = x0 + (x1 - x0) * u;
+				if (q > 0) SmoothLine(c, L, px, py, x, y, 1.2f, kWhite, 0.85f);
+				px = x, py = y;
+			}
+			if (const int b = Strongest(s.amb); b >= 0) {
+				const float x = x0 + (x1 - x0) * BandU(s.amb, b);
+				c.Fill(L.X(x), L.Y(y0), 1, L.S(y1 - y0), kAlarm, 0.7f);
+			}
+			EchoLabel(c, L, s, bx, by, bw, bh, t);
+		}
+
+		void EchoWaterfall(Canvas& c, const Layout& L, const MessageScene& s, float bx, float by, float bw, float bh, int t)
+		{
+			const float x0 = bx + 16, x1 = bx + bw - 16, y0 = by + 30, y1 = by + bh - 32, rh = 3;
+			const int   n = 44, rows = int((y1 - y0) / rh);
+			const int   have = int(s.ambHist.size());
+			for (int r = 0; r < rows && r < have; ++r) {
+				const Ambient& a = s.ambHist[std::size_t(have - 1 - r)];  // the newest on top
+				const int      seed = s.ambRows - r;
+				const float    y = y0 + float(r) * rh;
+				for (int i = 0; i < n; ++i) {
+					const float u = float(i) / float(n - 1), v = Spectrum(a, u, i, seed);
+					const float x = x0 + (x1 - x0) * float(i) / float(n);
+					const Rgb   col = v > 0.7f ? kWhite : (v > 0.4f ? kMainLight : kMain);
+					c.Fill(L.X(x), L.Y(y), L.S((x1 - x0) / float(n) - 0.5f), L.S(rh - 0.6f), col, std::clamp(0.15f + v, 0.0f, 1.0f));
+				}
+			}
+			if (const int b = Strongest(s.amb); b >= 0) {
+				const float x = x0 + (x1 - x0) * BandU(s.amb, b);
+				c.Fill(L.X(x), L.Y(y0), 1, L.S(y1 - y0), kAlarm, 0.75f);
+				c.Frame(L.X(x - 8), L.Y(y0 - 2), L.S(16), L.S(9), 1, kAlarm);
+			}
+			EchoLabel(c, L, s, bx, by, bw, bh, t);
+		}
+
+		void EchoRing(Canvas& c, const Layout& L, const MessageScene& s, float bx, float by, float bw, float bh, int t)
+		{
+			const float cx = bx + bw / 2, cy = by + bh / 2 - 4, R = 44;
+			const float spin = float(t) * 0.0006f;
+			const int   n = 64;
+			for (int i = 0; i < n; ++i) {
+				const float u = float(i) / float(n), a = u * 6.2832f + spin, v = Spectrum(s.amb, u, i, t / 90);
+				const float r1 = R + 5 + 46 * v;
+				SmoothLine(c, L, cx + R * std::cos(a), cy + R * std::sin(a), cx + r1 * std::cos(a), cy + r1 * std::sin(a), 2.0f,
+					v > 0.55f ? kMainLight : kEdge, 0.5f + 0.5f * std::min(1.0f, v * 1.4f));
+			}
+			// the inner wave: it shakes with all the echo together
+			float total = 0;
+			for (float v : s.amb.strength) total += v;
+			total = std::min(1.0f, total / 3);
+			float px = 0, py = 0;
+			for (int q = 0; q <= 120; ++q) {
+				const float a = float(q) / 120 * 6.2832f;
+				const float r = R - 10 + (2 + 6 * total) * std::sin(a * 7 + float(t) * 0.025f) + 3 * std::sin(a * 13 - float(t) * 0.018f);
+				const float x = cx + r * std::cos(a), y = cy + r * std::sin(a);
+				if (q > 0) SmoothLine(c, L, px, py, x, y, 1.1f, kWhite, 0.85f);
+				px = x, py = y;
+			}
+			for (int q = 0; q < 48; ++q) {
+				const float a = float(q) / 48 * 6.2832f;
+				c.Fill(L.X(cx + (R - 24) * std::cos(a)), L.Y(cy + (R - 24) * std::sin(a)), L.S(1.2f), L.S(1.2f), kEdgeDim);
+			}
+			if (const int b = Strongest(s.amb); b >= 0) {
+				const float a = BandU(s.amb, b) * 6.2832f + spin;
+				SmoothLine(c, L, cx, cy, cx + (R + 54) * std::cos(a), cy + (R + 54) * std::sin(a), 1.0f, kAlarm, 0.75f);
+			}
+			c.Fill(L.X(cx - 2), L.Y(cy - 2), L.S(4), L.S(4), kWhite);
+			EchoLabel(c, L, s, bx, by, bw, bh, t);
+		}
+
 		// the running search: the card on top and the model box on the right sit where the target view has them, so a
 		// found target just builds into them. The screen opens with an animation (s.openAge).
 		Image DrawScan(const MessageScene& s, int w, int h)
@@ -427,7 +560,11 @@ namespace Hack
 					char deg[16];
 					std::snprintf(deg, sizeof(deg), "%03d°", int(std::fmod(angle, 360.0f)));
 					Draw::Spaced(c, L, bx + bw - 14 - Draw::SpacedWidth(c, L, deg, 7, 1), by + 12, deg, 7, 1, kMicro);
-					if (sa >= 0 && !s.patterns.empty()) {
+					if (sa >= 0 && s.scanStyle > 0) {
+						if (s.scanStyle == 1) EchoSpectrum(c, L, s, bx, by, bw, bh, t);
+						else if (s.scanStyle == 2) EchoWaterfall(c, L, s, bx, by, bw, bh, t);
+						else EchoRing(c, L, s, bx, by, bw, bh, t);
+					} else if (sa >= 0 && !s.patterns.empty()) {
 						constexpr int kCycle = 2600;
 						const int     k = (std::max(0, sa) / kCycle) % 3;
 						const float   p = float(std::max(0, sa) % kCycle) / float(kCycle);

@@ -15,11 +15,13 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace Hack
 {
 	inline constexpr const char* kAppId = "commanderj.hacking";
-	inline constexpr const char* kVersion = "0.7.11";
+	inline constexpr const char* kVersion = "0.8.0";
+	inline constexpr int         kAmbRowMs = 90;    // the scanner's waterfall: a row every ... ms
 	inline constexpr int         kScanMs = 400;     // the running search, every ... ms
 	inline constexpr int         kLockOnMs = 800;   // the lock-on animation
 	inline constexpr int         kTargetBuildMs = 1800;  // the target view builds up after the lock-on
@@ -65,6 +67,7 @@ namespace Hack
 	struct Settings
 	{
 		bool effects = true;    // scanlines and glitches (redraws the picture several times a second)
+		int  scanStyle = 1;     // the model box while searching: 0 ghost models, 1 spectrum, 2 waterfall, 3 ring spectrum
 		bool timeLimit = true;
 		bool digipicks = true;  // a try costs a digipick (kept with the bonus)
 		int  language = 0;      // 0 automatic, 1 German, 2 English
@@ -137,6 +140,12 @@ namespace Hack
 		std::string               m_unlockWhy;
 		int                       m_sessionMs = 0;
 		int64_t                   m_lastScan = 0;
+		Ambient                   m_amb, m_ambWant;  // the scanner's echo: shown (gliding) and the newest reading
+		std::vector<Ambient>      m_ambHist;         // the waterfall's rows, oldest first
+		int64_t                   m_ambRowAt = 0;
+		int                       m_ambRows = 0;     // rows made so far (each keeps its own noise)
+		bool                      m_hasAmb = false;
+		void                      StepAmbient(int64_t a_now, int a_dt);
 		int64_t                   m_lockAt = -100000;  // when the current target was found (the lock-on animation)
 		int                       m_misses = 0;
 		int64_t                   m_lastKeyAt = -100000;  // the last key in a game (short animations after it)

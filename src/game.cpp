@@ -345,6 +345,54 @@ namespace GameSide
 			return 0;
 		}
 
+		// ---- the scanner's echo: what stands in front of the player, by kind ----
+		struct Amb
+		{
+			RE::TESObjectREFR* ref;
+			RE::NiPoint3       eye, dir, right;
+			float              unit;
+			float*             sum;   // per band: the sum of the weights
+			float*             side;  // per band: the weights times the bearing
+		};
+
+		int AmbRef(void* a_ctx)
+		{
+			auto& a = *static_cast<Amb*>(a_ctx);
+			RE::TESObjectREFR* ref = a.ref;
+			if (ref->IsDisabled() || ref->IsDeleted() || ref->IsPlayerRef()) return 0;
+			const auto base = ref->GetBaseObject();
+			if (!base) return 0;
+			int band = -1;
+			switch (base->GetFormType()) {
+			case RE::FormType::kDOOR: band = Hack::kBandDoor; break;
+			case RE::FormType::kCONT: band = Hack::kBandContainer; break;
+			case RE::FormType::kTERM: band = Hack::kBandTerminal; break;
+			case RE::FormType::kFURN: band = Hack::kBandFurniture; break;
+			case RE::FormType::kSTAT:
+			case RE::FormType::kMSTT: band = Hack::kBandStatic; break;
+			case RE::FormType::kNPC_: band = Hack::kBandActor; break;
+			case RE::FormType::kACTI: band = Hack::kBandActivator; break;
+			default: return 0;
+			}
+			const auto  pos = ref->GetPosition();
+			const float vx = (pos.x - a.eye.x) / a.unit, vy = (pos.y - a.eye.y) / a.unit, vz = (pos.z + 0.8f * a.unit - a.eye.z) / a.unit;
+			const float d = std::sqrt(vx * vx + vy * vy + vz * vz);
+			if (d > 12.0f || d < 0.2f) return 0;
+			const float along = (vx * a.dir.x + vy * a.dir.y + vz * a.dir.z) / d;  // cosine to the line of sight
+			if (along < 0.55f) return 0;
+			const float f = (along - 0.55f) / 0.45f, cone = f * f * (3 - 2 * f);
+			const float nearW = (1.0f - d / 12.0f) * (1.0f - d / 12.0f);
+			float       w = cone * nearW;
+			if (band == Hack::kBandStatic) w *= 0.12f;  // walls and floors are everywhere: a low hum
+			const float bear = std::clamp((vx * a.right.x + vy * a.right.y) / d / 0.84f, -1.0f, 1.0f);
+			a.sum[band] += w, a.side[band] += w * bear;
+			// a lock out of reach: a strong echo of its own, but never a find
+			if (const auto* lock = LockOf(ref); lock && lock->IsLocked() && d > 2.5f) {
+				a.sum[Hack::kBandLockedFar] += w * 1.6f, a.side[Hack::kBandLockedFar] += w * 1.6f * bear;
+			}
+			return 1;
+		}
+
 		// the best locked reference in front of the player, for one guess of the unit size
 		Candidate Search(const RefArray& a_refs, const RE::NiPoint3& a_eye, const RE::NiPoint3& a_dir, float a_unit, int& a_seen, int& a_faults)
 		{
@@ -405,6 +453,13 @@ namespace GameSide
 		return r == 1;
 	}
 
+	bool StarfieldGame::GetAmbient(Hack::Ambient& a_out)
+	{
+		if (!m_hasAmbient) return false;
+		a_out = m_ambient;
+		return true;
+	}
+
 	bool StarfieldGame::FindTargetUnguarded(Hack::Target& a_target)
 	{
 		a_target = {};
@@ -449,7 +504,26 @@ namespace GameSide
 			}
 		}
 		Trace("target: {} references, {} locked, {} unreadable, pos ({:.1f}, {:.1f}, {:.1f}), yaw {:.2f}, pitch {:.2f}", refs.size, seen, faults, pos.x, pos.y, pos.z, yaw, pitch);
-		if (!best.ref) return false;
+		if (!best.ref) {
+			// nothing to hack: the scanner shows the echo of the surroundings instead (same references, no script)
+			g_step = "ambient";
+			const float  unit = m_unitsPerMetre > 0 ? m_unitsPerMetre : 1.0f;
+			const RE::NiPoint3 eye{ pos.x, pos.y, pos.z + 1.6f * unit };
+			const RE::NiPoint3 right{ std::cos(yaw), -std::sin(yaw), 0 };
+			float sum[Hack::kBands] = {}, side[Hack::kBands] = {};
+			for (uint32_t i = 0; i < refs.size; ++i) {
+				RE::TESObjectREFR* ref = nullptr;
+				if (!SafeRead(refs.data + i, &ref, sizeof(ref)) || !ref) continue;
+				Amb a{ ref, eye, dir, right, unit, sum, side };
+				Guarded(AmbRef, &a);
+			}
+			for (int b = 0; b < Hack::kBands; ++b) {
+				m_ambient.strength[b] = 1.0f - std::exp(-sum[b] * 1.4f);
+				m_ambient.bearing[b] = sum[b] > 1e-4f ? std::clamp(side[b] / sum[b], -1.0f, 1.0f) : 0.0f;
+			}
+			m_hasAmbient = true;
+			return false;
+		}
 
 		g_step = "target details";
 		auto* ref = best.ref;

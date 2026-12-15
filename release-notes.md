@@ -1,5 +1,10 @@
 StarPhone Hacking („Override“): Hacking-Minispiel für Schlösser, als App für StarPhone Pro Max.
 
+Neu in 0.8.0:
+- Scanner reagiert auf die Umgebung: Türen, Container, Terminals, Möbel, Bauteile, Personen, Mechaniken und verschlossene Dinge außerhalb der Reichweite erzeugen je eigene Ausschläge, je nach Nähe und Blickrichtung; nie vollständig, immer „kein Schloss“
+- Drei Anzeigen für den Modellrahmen, wählbar in den Einstellungen („Scanner-Anzeige“): Frequenz, Wasserfall, Ringspektrum; „Muster“ zeigt weiter die Geisterbilder
+- Keine Skriptlast: Die Umgebung wird im selben Durchlauf gelesen, der ohnehin nach Zielen sucht (C++, kein Papyrus), und nur, wenn kein Ziel erfasst ist
+
 Neu in 0.7.11:
 - Scanbildschirm öffnet sich mit Animation: Das Fenster klappt nach unten auf, Texte entschlüsseln sich, Zeilen erscheinen nacheinander, der Modellrahmen öffnet sich
 - Neuer Aufbau des Scanbildschirms: Zielkarte oben und Modellrahmen rechts an derselben Stelle wie in der Zielansicht

@@ -56,6 +56,12 @@ namespace Hack
 		int         openAge = -1;         // the running search: ms since the scan screen opened (-1: no opening)
 		std::string panelRight, modelTitle;  // the running search: the panel's right label, the model box's title
 		std::vector<std::string> patterns;  // the running search: the kinds the model box tries ("TÜR", ...)
+		int                      scanStyle = 0;  // the model box: 0 ghost models, 1 spectrum, 2 waterfall, 3 ring spectrum
+		Ambient                  amb;            // the echo of the surroundings (styles 1..3)
+		std::vector<Ambient>     ambHist;        // the waterfall's rows, oldest first
+		int                      ambRows = 0;    // rows made so far
+		std::vector<std::string> bandNames;      // per band (kBands)
+		std::string              noLock, noEcho;
 		Prompts     prompts;
 		Effects     fx;
 	};

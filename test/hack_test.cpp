@@ -112,6 +112,14 @@ namespace
 		uint32_t unlockedId = 0;
 		int      picks = 3, taken = 0;
 		int      Digipicks() override { return picks; }
+		Ambient  amb;
+		bool     hasAmb = false;
+		bool     GetAmbient(Ambient& a) override
+		{
+			if (!hasAmb) return false;
+			a = amb;
+			return true;
+		}
 		bool     TakeDigipick(std::string& why) override
 		{
 			if (picks <= 0) {
@@ -232,6 +240,32 @@ namespace
 			Save(host.screen, std::string(a_shot) + "b");
 		}
 		for (int i = 0; i < 40 && app.CurrentView() == App::View::kOutro; ++i) Tick(app, host, 80);
+	}
+
+	// the scanner's echo: the three spectrum looks follow the surroundings
+	void TestEcho()
+	{
+		std::printf("echo\n");
+		FakeHost host;
+		FakeGame game;
+		App      app(host, game);
+		app.Start();
+		game.hasAmb = true;
+		game.amb.strength[kBandDoor] = 0.55f, game.amb.bearing[kBandDoor] = -0.4f;
+		game.amb.strength[kBandContainer] = 0.3f, game.amb.bearing[kBandContainer] = 0.5f;
+		game.amb.strength[kBandStatic] = 0.25f;
+		game.amb.strength[kBandLockedFar] = 0.7f, game.amb.bearing[kBandLockedFar] = 0.1f;
+		const char* names[4] = { "", "spectrum", "waterfall", "ring" };
+		for (int style = 1; style <= 3; ++style) {
+			app.OnEvent(Event{ kOpen, "", 0, 0, "" });
+			app.OnEvent(Event{ kLink, "scan:" + std::to_string(style), 0, 0, "" });
+			app.OnEvent(Event{ kLink, "settings-back", 0, 0, "" });
+			CHECK(app.CurrentView() == App::View::kNoTarget);
+			Tick(app, host, 3000);
+			Save(host.screen, std::string("1e_echo_") + names[style]);
+			// the strongest echo is the far lock: never a find
+			CHECK(app.CurrentView() == App::View::kNoTarget);
+		}
 	}
 
 	void TestApp()
@@ -931,6 +965,7 @@ int main(int argc, char** argv)
 	if (argc > 2) SetFontSearch({ argv[2] });
 	TestGrid();
 	TestApp();
+	TestEcho();
 	TestDump();
 	TestPipes();
 	TestMenu();

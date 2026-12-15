@@ -58,6 +58,16 @@ namespace Hack
 		return kInaccessible;  // unknown: leave it shut
 	}
 
+	// What is around the player, as the scanner's echo: per kind of object a strength (0 nothing .. 1 strong: near and
+	// straight ahead) and where it lies across the view (-1 left .. 1 right). Gathered in the same pass over the cell
+	// that looks for a target: no script runs for it.
+	enum Band : int { kBandDoor, kBandContainer, kBandTerminal, kBandFurniture, kBandStatic, kBandActor, kBandActivator, kBandLockedFar, kBands };
+	struct Ambient
+	{
+		float strength[kBands] = {};
+		float bearing[kBands] = {};
+	};
+
 	// the app opens only what a digipick could open: novice .. master
 	inline bool Hackable(int a_level) { return a_level >= kNovice && a_level <= kMaster; }
 
@@ -70,6 +80,8 @@ namespace Hack
 		virtual bool FindTarget(Target& a_target) = 0;
 		// unlocks the reference; false with a reason if it is gone or cannot be unlocked
 		virtual bool Unlock(uint32_t a_formId, std::string& a_why) = 0;
+		// the echo of the surroundings from the last FindTarget; false if not known
+		virtual bool GetAmbient(Ambient&) { return false; }
 		// digipicks in the player's inventory; -1 not known
 		virtual int Digipicks() { return -1; }
 		// takes one digipick from the player; false with a reason
