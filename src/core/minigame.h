@@ -71,14 +71,8 @@ namespace Hack
 	std::unique_ptr<MiniGame> MakeMiniGame(Kind a_kind);
 	// by id ("codegrid", "memdump", "pipes", "datastream"); nullptr if unknown
 	std::unique_ptr<MiniGame> MakeMiniGameById(const std::string& a_id);
-	// every game, for the test menu: id and the kind it stands for
-	struct GameEntry
-	{
-		const char* id;
-		Kind        kind;
-	};
-	inline constexpr GameEntry kGames[] = { { "codegrid", Kind::kContainer }, { "memdump", Kind::kTerminal }, { "pipes", Kind::kDoor },
-		{ "datastream", Kind::kOther } };
 	// the manual way in, for any lock and without a digipick
 	inline constexpr const char* kManualGame = "datastream";
+	// the manual way plays two levels above the lock, to stay harder than a digipick: novice -> expert, advanced and up -> master
+	inline int ManualLevel(int a_lock, bool a_manual) { return a_manual ? (a_lock + 2 < int(kMaster) ? a_lock + 2 : int(kMaster)) : a_lock; }
 }

@@ -20,7 +20,7 @@
 namespace Hack
 {
 	inline constexpr const char* kAppId = "commanderj.hacking";
-	inline constexpr const char* kVersion = "0.8.3";
+	inline constexpr const char* kVersion = "0.8.4";
 	inline constexpr int         kAmbRowMs = 90;    // the scanner's waterfall: a row every ... ms
 	inline constexpr int         kScanMs = 400;     // the running search, every ... ms
 	inline constexpr int         kLockOnMs = 800;   // the lock-on animation
@@ -84,13 +84,12 @@ namespace Hack
 		void OnGameLoad();
 
 		// for the tests
-		enum class View { kTarget, kNoTarget, kBlocked, kPlay, kResult, kSettings, kTest, kOutro };
+		enum class View { kTarget, kNoTarget, kBlocked, kPlay, kResult, kSettings, kOutro };
 		View              CurrentView() const { return m_view; }
 		const Target&     CurrentTarget() const { return m_target; }
 		MiniGame*         Mini() const { return m_mini.get(); }
 		const Settings&   Options() const { return m_set; }
 		bool              Unlocked() const { return m_unlocked; }
-		bool              TestRound() const { return m_test; }
 		bool              ManualRound() const { return m_manual; }
 		int               Digipicks() const { return m_picks; }
 		void              Redraw();
@@ -108,8 +107,6 @@ namespace Hack
 		void Scan();    // a fresh search (opening the app, after a result)
 		void Rescan();  // the running search while the app is open: follows what the player looks at
 		void StartGame(const std::string& a_id = "");
-		void ShowTest();
-		void StartTest();
 		void Finish(bool a_userStop = false);
 		void TakeDigipick();
 		void Show();
@@ -152,9 +149,8 @@ namespace Hack
 		int64_t                   m_lockAt = -100000;  // when the current target was found (the lock-on animation)
 		int                       m_misses = 0;
 		int64_t                   m_lastKeyAt = -100000;  // the last key in a game (short animations after it)
-		bool                      m_test = false;
-		bool                      m_manual = false;  // the manual way (data stream): costs no digipick  // a round from the test menu: no target, nothing opens, no digipick
-		int                       m_testGame = 0, m_testLevel = 0;
+		bool                      m_manual = false;  // the manual way (data stream): costs no digipick
+		int                       m_playLevel = 0;   // the level the running game plays at (the manual way: harder than the lock)
 
 		std::mutex                m_drawLock;
 		std::function<Image()>    m_nextDraw;

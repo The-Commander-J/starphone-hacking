@@ -95,15 +95,14 @@ namespace Hack
 		char     buf[96];
 		if (m_target.found) {
 			h.target = KindName(m_target.kind) + (m_target.name.empty() ? "" : " · " + m_target.name);
-			h.chip = Hackable(m_target.level) || m_target.level >= 0 ? LevelName(m_target.level) : "";
-			h.chipCol = LevelColor(m_target.level);
+			// the manual way plays harder than the lock: its level shows while it runs
+			const bool manual = m_manual && (m_view == View::kPlay || m_view == View::kOutro || m_view == View::kResult);
+			const int  lvl = manual ? m_playLevel : m_target.level;
+			h.chip = Hackable(lvl) || lvl >= 0 ? LevelName(lvl) : "";
+			h.chipCol = LevelColor(lvl);
 		}
 		std::snprintf(buf, sizeof(buf), "%s 0x%06X", German() ? "KNOTEN" : "NODE", unsigned(m_target.formId & 0xFFFFFF));
 		switch (m_view) {
-		case View::kTest:
-			h.micro1 = T("TESTMODUS · KEIN ZIEL", "TEST MODE · NO TARGET");
-			h.micro2 = T("PROTOKOLL 7-A · SIMULATION", "PROTOCOL 7-A · SIMULATION");
-			break;
 		case View::kOutro:
 			h.micro1 = m_won ? T("SICHERHEIT UMGANGEN · ", "SECURITY BYPASSED · ") + std::string(buf) : T("ALARM · GEGENMASSNAHME AKTIV", "ALERT · COUNTERMEASURE ACTIVE");
 			h.micro2 = m_won ? T("PROTOKOLL 7-A · FREIGABE", "PROTOCOL 7-A · RELEASE") : T("PROTOKOLL 7-A · VERBINDUNG VERLOREN", "PROTOCOL 7-A · LINK LOST");
@@ -200,7 +199,6 @@ namespace Hack
 	void App::Scan()
 	{
 		m_mini.reset();
-		m_test = false;
 		m_target = {};
 		const bool found = m_gameIf.FindTarget(m_target) && m_target.found;
 		if (!found) m_target = {};
@@ -274,39 +272,15 @@ namespace Hack
 		m_host.Log("target: " + KindName(t.kind) + " \"" + t.name + "\" level " + std::to_string(t.level));
 	}
 
-	void App::ShowTest()
-	{
-		if (m_mini && !m_mini->Over()) m_mini->Stop();
-		m_mini.reset();
-		m_test = false;
-		m_target = {};
-		m_view = View::kTest;
-		m_screenStart = m_host.Millis();
-		Show();
-	}
-
-	void App::StartTest()
-	{
-		const auto& g = kGames[std::size_t(std::clamp(m_testGame, 0, int(std::size(kGames)) - 1))];
-		m_test = true;
-		m_target = {};
-		m_target.found = true;
-		m_target.formId = 0x00FE57;
-		m_target.kind = g.kind;
-		m_target.level = m_testLevel;
-		m_target.name = T("Testziel", "Test target");
-		m_host.Log(std::string("test round: ") + g.id + " level " + std::to_string(m_testLevel));
-		StartGame(g.id);
-	}
-
 	void App::StartGame(const std::string& a_id)
 	{
 		m_mini = a_id.empty() ? MakeMiniGame(m_target.kind) : MakeMiniGameById(a_id);
 		if (!m_mini) m_mini = MakeMiniGame(m_target.kind);
 		m_mini->SetLanguage(German());
-		m_manual = !m_test && m_mini->Id() == kManualGame;
+		m_manual = m_mini->Id() == kManualGame;
+		m_playLevel = ManualLevel(m_target.level, m_manual);
 		const uint64_t seed = uint64_t(m_host.Millis()) * 0x9E3779B97F4A7C15ull ^ m_target.formId;
-		m_mini->Start(m_target.level, m_set.timeLimit, seed);
+		m_mini->Start(m_playLevel, m_set.timeLimit, seed);
 		m_view = View::kPlay;
 		m_screenStart = m_lastTick = m_host.Millis();
 		m_intro = true;
@@ -314,7 +288,7 @@ namespace Hack
 		m_won = m_unlocked = m_keptPick = m_tookPick = false;
 		m_unlockWhy.clear();
 		m_host.Sound("ok");
-		m_host.Log("game " + m_mini->Id() + " started (level " + std::to_string(m_target.level) + ")");
+		m_host.Log("game " + m_mini->Id() + " started (level " + std::to_string(m_playLevel) + ")");
 		Show();
 	}
 
@@ -325,17 +299,11 @@ namespace Hack
 		m_won = m_mini->Won();
 		for (const auto& g : m_mini->Goals(German()))
 			if (g.id == "digipick" && g.state == GoalInfo::kDone) m_keptPick = true;
-		if (m_test) {
-			// a test round opens nothing and costs nothing
-			m_unlocked = m_won;
-			m_host.Log(std::string("test round ") + (m_won ? "won" : "lost"));
-		} else {
-			if (m_won) {
-				m_unlocked = m_gameIf.Unlock(m_target.formId, m_unlockWhy);
-				m_host.Log(m_unlocked ? "unlocked" : "unlock failed: " + m_unlockWhy);
-			}
-			if (m_set.digipicks && !m_keptPick && m_picks != 0 && !m_manual) TakeDigipick();
+		if (m_won) {
+			m_unlocked = m_gameIf.Unlock(m_target.formId, m_unlockWhy);
+			m_host.Log(m_unlocked ? "unlocked" : "unlock failed: " + m_unlockWhy);
 		}
+		if (m_set.digipicks && !m_keptPick && m_picks != 0 && !m_manual) TakeDigipick();
 		m_host.Sound(m_won && m_unlocked ? "ok" : "back");
 		m_host.Vibrate(m_won ? 0.3f : 0.6f, m_won ? 0.15f : 0.35f);
 		// first the outro: the way through, or the security system fighting back (not when the player cut the link)
@@ -351,7 +319,7 @@ namespace Hack
 		if (m_shown && m_view != View::kSettings) {
 			if (m_view == View::kPlay) want = m_mini && m_mini->Animating() ? 40 : (m_set.effects || m_intro ? 80 : 250);  // moving games: smooth
 			else if (m_view == View::kOutro) want = 60;
-			else if (m_view == View::kResult || m_view == View::kTest) want = m_set.effects ? 150 : 0;
+			else if (m_view == View::kResult) want = m_set.effects ? 150 : 0;
 			else if (m_view == View::kNoTarget) want = m_set.effects ? 80 : 150;  // the running search: the radar
 			else if (m_view == View::kTarget) want = 40;                          // the turning model
 			else want = 150;
@@ -428,23 +396,11 @@ namespace Hack
 				Redraw();
 				return 1;
 			}
-			if (a_key == kUp) return ShowTest(), 1;
 			return a_key == kBack ? 0 : 1;
 		case View::kNoTarget:
 		case View::kBlocked:
 			if (a_key == kEnter) return ShowSettings(), 1;  // the cog is the only button here
-			if (a_key == kUp) return ShowTest(), 1;
 			return a_key == kBack ? 0 : 1;
-		case View::kTest: {
-			const int n = int(std::size(kGames));
-			if (a_key == kUp || a_key == kDown) m_testGame = (m_testGame + (a_key == kDown ? 1 : n - 1)) % n;
-			else if (a_key == kLeft || a_key == kRight) m_testLevel = std::clamp(m_testLevel + (a_key == kRight ? 1 : -1), 0, 3);
-			else if (a_key == kEnter) return StartTest(), 1;
-			else if (a_key == kBack) return Scan(), 1;
-			m_host.Sound("move");
-			Redraw();
-			return 1;
-		}
 		case View::kPlay:
 			if (!m_mini) return 0;
 			if (m_intro && a_key != kBack) return 1;  // the screen still builds
@@ -467,8 +423,8 @@ namespace Hack
 			return 1;
 		case View::kOutro: return 1;
 		case View::kResult:
-			// the summary only ends: back to the scan (or the test menu)
-			if (a_key == kEnter || a_key == kBack) return m_test ? ShowTest() : Scan(), 1;
+			// the summary only ends: back to the scan
+			if (a_key == kEnter || a_key == kBack) return Scan(), 1;
 			return 1;
 		case View::kSettings:
 		default: return 0;
@@ -490,8 +446,6 @@ namespace Hack
 				m_screenStart = m_lastTick = m_host.Millis();
 				m_intro = true;
 				Show();
-			} else if (m_test && (m_view == View::kResult || m_view == View::kOutro)) {
-				ShowTest();
 			} else Scan();  // after a finished hack: a fresh scan
 			return 0;
 		case kClose:
@@ -593,7 +547,7 @@ namespace Hack
 			s.button2 = T("MANUELL", "MANUAL");
 			s.selected = m_button;
 			s.prompts = { { "← →", T("Auswahl", "Choose") }, { "Enter", m_button == 2 ? T("Optionen", "Options") : T("Starten", "Start") },
-				{ "↑", T("Test", "Test") }, { BackKey(), T("Zurück", "Back") } };
+				{ BackKey(), T("Zurück", "Back") } };
 			s.lockAge = int(m_host.Millis() - m_lockAt);
 			if (s.lockAge < kLockOnMs) s.panelRight = T("ZIEL ERFASST", "TARGET ACQUIRED");
 			s.live = T("LIVE-SCAN AKTIV", "LIVE SCAN ON");
@@ -665,39 +619,11 @@ namespace Hack
 					T("Türen, die ein Terminal steuert, bleiben zu", "Doors that a terminal controls stay shut"),
 					T("So bleiben Quests unberührt", "So quests stay untouched") };
 			}
-			s.prompts = { { "Enter", T("Optionen", "Options") }, { "↑", T("Testmenü", "Test menu") }, { BackKey(), T("Zurück", "Back") } };
+			s.prompts = { { "Enter", T("Optionen", "Options") }, { BackKey(), T("Zurück", "Back") } };
 			s.gear = s.gearSel = true;
 			s.lockAge = int(m_host.Millis() - m_lockAt);
 			s.live = T("LIVE-SCAN AKTIV", "LIVE SCAN ON");
 			draw = [s, w, h]() { return DrawMessage(s, w, h); };
-			break;
-		}
-		case View::kTest: {
-			MenuScene s;
-			s.head = head;
-			s.fx = fx;
-			s.panelTitle = T("TESTMODUS", "TEST MODE");
-			s.panelRight = T("OHNE ZIEL · OHNE KOSTEN", "NO TARGET · NO COST");
-			for (const auto& g : kGames) {
-				const auto mini = MakeMiniGameById(g.id);
-				const std::string id = g.id;
-				std::string       sub = id == "memdump" ? T("TERMINALS · PASSWORT IM SPEICHER FINDEN", "TERMINALS · FIND THE PASSWORD IN MEMORY") :
-				                        id == "pipes"   ? T("TÜREN · LEITUNGEN DREHEN, STROMKREIS SCHLIESSEN", "DOORS · TURN THE PIPES, CLOSE THE CIRCUIT") :
-				                        id == "datastream" ? T("MANUELL · FRAGMENTE ABGREIFEN, CODE UMSCHREIBEN", "MANUAL · GRAB FRAGMENTS, REWRITE THE CODE") :
-				                                          T("CONTAINER · CODES IN DEN PUFFER", "CONTAINERS · CODES INTO THE BUFFER");
-				s.items.push_back({ mini->Name(de), sub });
-			}
-			s.selected = m_testGame;
-			s.levelLabel = T("SCHLOSSSTUFE", "LOCK LEVEL");
-			for (int l = 0; l < 4; ++l) {
-				s.levels.push_back(LevelName(l));
-				s.levelCols.push_back(LevelColor(l));
-			}
-			s.level = m_testLevel;
-			s.note = T("Testrunden öffnen nichts und kosten keine Digipicks.", "Test rounds open nothing and cost no digipicks.");
-			s.prompts = { { "↑ ↓", T("Spiel", "Game") }, { "← →", T("Stufe", "Level") }, { "Enter", T("Starten", "Start") },
-				{ BackKey(), T("Zurück", "Back") } };
-			draw = [s, w, h]() { return DrawMenu(s, w, h); };
 			break;
 		}
 		case View::kOutro:
@@ -746,8 +672,7 @@ namespace Hack
 			s.bufferLabel = m_mini->BufferLabel(de);
 			s.panelTitle = s.won ? T("ZUGRIFF GEWÄHRT", "ACCESS GRANTED") : T("ZUGRIFF VERWEIGERT", "ACCESS DENIED");
 			s.panelRight = std::to_string(done) + T(" VON ", " OF ") + std::to_string(s.goals.size()) + T(" ZIELEN", " GOALS");
-			if (m_test) s.title = m_won ? T("Testlauf geschafft", "Test passed") : T("Testlauf gescheitert", "Test failed");
-			else if (s.won) s.title = KindName(m_target.kind) + T(" entsperrt", " unlocked");
+			if (s.won) s.title = KindName(m_target.kind) + T(" entsperrt", " unlocked");
 			else if (m_won) s.title = T("Schloss nicht geöffnet", "Lock not opened");
 			else s.title = T("Hack fehlgeschlagen", "Hack failed");
 			if (m_won && !m_unlocked) s.sub = Shorten(m_unlockWhy, 60);

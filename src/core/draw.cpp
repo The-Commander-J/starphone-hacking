@@ -233,40 +233,6 @@ namespace Hack
 		}
 	}
 
-	Image DrawMenu(const MenuScene& s, int w, int h)
-	{
-		Layout L;
-		Canvas c = Begin(w, h, s.head, s.fx, L);
-		Draw::Panel(c, L, 24, 62, 588, 428, s.panelTitle, s.panelRight);
-		const bool blink = (s.fx.tMs / 500) % 2 == 0;
-		for (std::size_t i = 0; i < s.items.size(); ++i) {
-			const float y = 102 + float(i) * 70;
-			const bool  sel = int(i) == s.selected;
-			Draw::Chamfer(c, L, 40, y, 556, 58, 10, sel ? kMain : kRowFill, sel ? (blink ? kWhite : kMainLight) : kEdgeDim, sel ? 0.9f : 0.95f);
-			c.Fill(L.X(40), L.Y(y), L.S(3), L.S(58), sel ? kWhite : kEdge);
-			char num[16];
-			std::snprintf(num, sizeof(num), "%02d", int(i) + 1);
-			Draw::Text(c, L, 56, y + 18, num, 15, sel ? kHeadInk : kDim);
-			Draw::Text(c, L, 96, y + 9, c.Fit(s.items[i].first, L.F(17), L.S(470)), 17, sel ? kWhite : kInk);
-			Draw::Spaced(c, L, 96, y + 35, s.items[i].second, 8, 1, sel ? kHeadInk : kDim);
-			if (sel) Draw::Text(c, L, 570, y + 17, ">", 17, kWhite);
-		}
-		const float ly = 102 + float(s.items.size()) * 70 + 18;
-		Draw::Spaced(c, L, 44, ly, s.levelLabel, 9.5f, 2, kMainLight);
-		float x = 44;
-		for (std::size_t i = 0; i < s.levels.size(); ++i) {
-			const float bw = Draw::SpacedWidth(c, L, s.levels[i], 9, 1.2f) + 24;
-			const bool  sel = int(i) == s.level;
-			const Rgb   col = i < s.levelCols.size() ? s.levelCols[i] : kMain;
-			Draw::Chamfer(c, L, x, ly + 20, bw, 30, 7, sel ? col : kPanelFill, sel ? kWhite : kEdgeDim);
-			Draw::Spaced(c, L, x + 12, ly + 30, s.levels[i], 9, 1.2f, sel ? kBg : kDim);
-			x += bw + 8;
-		}
-		Draw::Text(c, L, 44, ly + 66, c.Fit(s.note, L.F(13), L.S(548)), 13, kDim);
-		Draw::SignalBars(c, L, 600, 480, s.fx.tMs);
-		return Finish(c, L, s.prompts, s.fx, false);
-	}
-
 	Image DrawTarget(const TargetScene& s, int w, int h)
 	{
 		Layout L;

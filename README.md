@@ -52,7 +52,8 @@ Vier Versuche; mit höchstens zwei Fehlern bleibt der Digipick erhalten.
 Stufe Fortgeschritten auch einer unten, auf Meister drei). Leitungen mit Strom leuchten, Pulse laufen von der Quelle aus. Wer mit wenigen Drehungen
 auskommt (Anzeige „Bonus bis …“), behält den Digipick. Je höher die Stufe, desto größer das Netz.
 
-**Datenstrom (manuell, jedes Schloss, ohne Digipick):** Zwei Stufen.
+**Datenstrom (manuell, jedes Schloss, ohne Digipick):** Zwei Stufen. Er spielt sich zwei Schlossstufen schwerer als das
+Schloss selbst (Anfänger → Experte, ab Fortgeschritten → Meister).
 1. Drei Spalten mit Code-Fragmenten laufen nach oben. Schiebe das Fenster auf das gesuchte Zielfragment (Kennung und
    Code oben im Streifen) und greife es mit Enter ab, dreimal nacheinander. ICE (rot verdeckt) und Doppelgänger mit
    fast gleicher Kennung kosten einen Versuch.
@@ -62,20 +63,19 @@ auskommt (Anzeige „Bonus bis …“), behält den Digipick. Je höher die Stuf
 
 | Ansicht | Tasten |
 |---|---|
-| Ziel | Der Scan läuft von selbst mit; ← → wählt „Hack starten“ oder „Manuell“, Enter startet, ↑ Testmenü, ↓ Einstellungen, Zurück verlässt die App |
+| Ziel | Der Scan läuft von selbst mit; ← → wählt „Hack starten“ oder „Manuell“, Enter startet, Zahnrad (ganz rechts) öffnet die Optionen, Zurück verlässt die App |
 | Code-Raster | ← → bzw. ↑ ↓ wählen in der aktiven Zeile / Spalte, Enter übernimmt, Zurück trennt (mit Rückfrage) |
 | Speicher-Dump | ← → ↑ ↓ bewegen (Wörter werden als Ganzes gewählt), Enter gibt ein, Zurück trennt |
 | Leitungsnetz | ← → ↑ ↓ wählen ein Feld, Enter dreht es im Uhrzeigersinn, Zurück trennt |
 | Datenstrom | Stufe 1: ← → ↑ ↓ Fenster, Enter greift ab. Stufe 2: ← → ↑ ↓ Wort, Enter öffnet die Auswahl (↑ ↓, Enter setzt ein, ← bricht ab) bzw. startet den Probelauf |
-| Testmenü | ↑ ↓ Spiel, ← → Schlossstufe, Enter startet eine Testrunde (ohne Ziel, öffnet nichts, kostet nichts) |
-| Ergebnis | Enter oder Zurück beendet und führt zurück zum Scan (bzw. ins Testmenü) |
+| Ergebnis | Enter oder Zurück beendet und führt zurück zum Scan |
 
 Steckst du das Handy weg, pausiert der Hack.
 
 **Nicht hackbar** sind Schlösser, die einen Schlüssel brauchen, „unzugänglich“ sind oder von einem Terminal gesteuert
 werden. So bleiben Quests unberührt.
 
-**Einstellungen** (in der App mit ↓ oder unter *Einstellungen > App-Einstellungen*): Effekte (Scanlines, Glitches),
+**Einstellungen** (in der App über das Zahnrad oder unter *Einstellungen > App-Einstellungen*): Effekte (Scanlines, Glitches),
 Zeitlimit, Digipicks verbrauchen, Sprache.
 
 ## Schnell testen

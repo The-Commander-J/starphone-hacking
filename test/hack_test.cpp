@@ -614,26 +614,24 @@ namespace
 		CHECK(q.Over() && !q.Won());
 	}
 
-	void TestMenu()
+	void TestGames()
 	{
-		std::printf("test menu\n");
+		std::printf("games on real targets\n");
 		FakeHost host;
 		FakeGame game;
 		App      app(host, game);
 		app.Start();
 		app.OnEvent(Event{ kOpen, "", 0, 0, "" });
 		CHECK(app.CurrentView() == App::View::kNoTarget);
-		Key(app, kUp);
-		CHECK(app.CurrentView() == App::View::kTest);
-		Tick(app, host, 300);
-		Save(host.screen, "20_test_menu");
-		Key(app, kDown);
-		Key(app, kRight);
-		Key(app, kRight);
-		Tick(app, host, 160);
-		Save(host.screen, "21_test_menu_dump");
+		Key(app, kUp);  // the test menu is gone: ↑ does nothing
+		CHECK(app.CurrentView() == App::View::kNoTarget);
+		// an expert terminal gets the memory dump
+		game.target = { true, 0x00051A20, "Laborterminal", Kind::kTerminal, kExpert, 1.8f };
+		Tick(app, host, 480);
+		Tick(app, host, 1000);
+		CHECK(app.CurrentView() == App::View::kTarget);
 		Key(app, kEnter);
-		CHECK(app.CurrentView() == App::View::kPlay && app.TestRound());
+		CHECK(app.CurrentView() == App::View::kPlay && !app.ManualRound());
 		CHECK(app.Mini() && app.Mini()->Id() == "memdump");
 		Tick(app, host, 1300);
 		Save(host.screen, "22a_dump_build");
@@ -653,14 +651,13 @@ namespace
 			for (int k : app.Mini()->WinningKeys()) Key(app, k);
 		Settle(app, host);
 		CHECK(app.CurrentView() == App::View::kResult);
-		CHECK(app.Unlocked() && game.unlockedId == 0);
+		CHECK(app.Unlocked() && game.unlockedId == 0x00051A20);
 		CHECK(host.lastAction.empty());
 		Tick(app, host, 300);
 		Save(host.screen, "25_dump_result");
+		game.target = {};
 		Key(app, kEnter);
-		CHECK(app.CurrentView() == App::View::kTest);
-		Key(app, kBack);
-		CHECK(app.CurrentView() == App::View::kNoTarget && !app.TestRound());
+		CHECK(app.CurrentView() == App::View::kNoTarget);
 		// a terminal in sight gets the memory dump
 		game.target = { true, 0x00051A2B, "Sicherheitsterminal", Kind::kTerminal, kNovice, 1.8f };
 		Tick(app, host, 480);
@@ -668,7 +665,7 @@ namespace
 		Tick(app, host, 1000);
 		Save(host.screen, "26_terminal_target");
 		Key(app, kEnter);
-		CHECK(app.Mini() && app.Mini()->Id() == "memdump" && !app.TestRound());
+		CHECK(app.Mini() && app.Mini()->Id() == "memdump" && !app.ManualRound());
 		for (int k : app.Mini()->WinningKeys()) Key(app, k);
 		Tick(app, host, 2200);
 		for (int k : app.Mini()->WinningKeys()) Key(app, k);
@@ -679,17 +676,13 @@ namespace
 		app.OnEvent(Event{ kOpen, "", 0, 0, "" });
 		CHECK(app.CurrentView() == App::View::kTarget);
 
-		// the conduit grid from the test menu (doors)
-		Key(app, kUp);
-		CHECK(app.CurrentView() == App::View::kTest);
-		Key(app, kDown);  // from the memory dump to the conduit grid
-		Key(app, kRight);
-		Key(app, kRight);
-		Key(app, kRight);
-		Tick(app, host, 160);
-		Save(host.screen, "30_test_menu_pipes");
+		// a master door gets the conduit grid
+		game.target = { true, 0x00051A30, "Schott", Kind::kDoor, kMaster, 2.0f };
+		Tick(app, host, 480);
+		Tick(app, host, 1000);
+		CHECK(app.CurrentView() == App::View::kTarget);
 		Key(app, kEnter);
-		CHECK(app.Mini() && app.Mini()->Id() == "pipes" && app.TestRound());
+		CHECK(app.Mini() && app.Mini()->Id() == "pipes" && !app.ManualRound());
 		Tick(app, host, 1300);
 		Save(host.screen, "31_pipes_build");
 		Tick(app, host, 1200);
@@ -708,11 +701,10 @@ namespace
 		CHECK(app.CurrentView() == App::View::kResult && app.Unlocked());
 		Tick(app, host, 300);
 		Save(host.screen, "35_pipes_result");
-		Key(app, kBack);  // Back ends the summary too: a test round goes back to the menu
-		CHECK(app.CurrentView() == App::View::kTest);
-		// the radar, a moment later
-		Key(app, kBack);
 		game.target = {};
+		Key(app, kBack);  // Back ends the summary too: back to the scan
+		CHECK(app.CurrentView() == App::View::kNoTarget);
+		// the radar, a moment later
 		Tick(app, host, 1200);
 		Save(host.screen, "36_scan_radar");
 	}
@@ -862,16 +854,23 @@ namespace
 		App      app(host, game);
 		app.Start();
 		app.OnEvent(Event{ kOpen, "", 0, 0, "" });
-		Key(app, kUp);
-		Key(app, kDown);
-		Key(app, kDown);
-		Key(app, kDown);
+		// the manual way plays two levels above the lock, at most master
+		CHECK(ManualLevel(kNovice, true) == kExpert && ManualLevel(kAdvanced, true) == kMaster);
+		CHECK(ManualLevel(kExpert, true) == kMaster && ManualLevel(kMaster, true) == kMaster);
+		CHECK(ManualLevel(kNovice, false) == kNovice && ManualLevel(kExpert, false) == kExpert);
+		// a novice lock, the manual way: the data stream at expert
+		game.target = { true, 0x00077A00, "Spind", Kind::kContainer, kNovice, 1.5f };
+		Tick(app, host, 480);
+		Tick(app, host, 1000);
+		CHECK(app.CurrentView() == App::View::kTarget);
 		Key(app, kRight);
-		Key(app, kRight);
-		Tick(app, host, 160);
-		Save(host.screen, "40_test_menu_stream");
 		Key(app, kEnter);
-		CHECK(app.Mini() && app.Mini()->Id() == "datastream" && app.TestRound() && !app.ManualRound());
+		CHECK(app.Mini() && app.Mini()->Id() == "datastream" && app.ManualRound());
+		{
+			auto ref = MakeMiniGameById("datastream");
+			ref->Start(kExpert, app.Options().timeLimit, 1);
+			CHECK(app.Mini()->TimeMs() == ref->TimeMs());
+		}
 		Tick(app, host, 1100);
 		Save(host.screen, "41_stream_build");
 		Tick(app, host, 1300);
@@ -919,9 +918,9 @@ namespace
 		CHECK(app.CurrentView() == App::View::kResult && app.Unlocked());
 		Tick(app, host, 300);
 		Save(host.screen, "50_stream_result");
+		game.target = {};
 		Key(app, kBack);
-		CHECK(app.CurrentView() == App::View::kTest);
-		Key(app, kBack);
+		CHECK(app.CurrentView() == App::View::kNoTarget);
 
 		// the manual way from the target view: → starts the data stream and costs no digipick
 		game.target = { true, 0x00077A01, "Frachtcontainer", Kind::kContainer, kAdvanced, 2.1f, { 1.4f, 0.8f, 0.7f } };
@@ -934,7 +933,7 @@ namespace
 		Tick(app, host, 160);
 		Save(host.screen, "51b_target_manual_chosen");
 		Key(app, kEnter);
-		CHECK(app.Mini() && app.Mini()->Id() == "datastream" && app.ManualRound() && !app.TestRound());
+		CHECK(app.Mini() && app.Mini()->Id() == "datastream" && app.ManualRound());
 		Tick(app, host, 2000);
 		for (int i = 0; i < 3; ++i)
 			for (int k : app.Mini()->WinningKeys()) {
@@ -996,7 +995,7 @@ int main(int argc, char** argv)
 	TestEcho();
 	TestDump();
 	TestPipes();
-	TestMenu();
+	TestGames();
 	TestStream();
 	TestStreamApp();
 	std::printf("%d of %d checks failed\n", g_failed, g_checks);
