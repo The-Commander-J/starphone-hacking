@@ -233,6 +233,58 @@ namespace Hack
 		}
 	}
 
+	Image DrawOptions(const OptionsScene& s, int w, int h)
+	{
+		Layout L;
+		Canvas c = Begin(w, h, s.head, s.fx, L);
+		Draw::Panel(c, L, 24, 62, 588, 428, s.panelTitle, s.panelRight);
+		const float x = 40, rw = 556, rh = 54, gap = 6;
+		float       y = 100;
+		for (int i = 0; i < int(s.rows.size()); ++i, y += rh + gap) {
+			const OptionRow& r = s.rows[std::size_t(i)];
+			const bool       sel = i == s.selected;
+			Draw::Chamfer(c, L, x, y, rw, rh, 8, sel ? kSlotFill : kRowFill, sel ? kEdge : kEdgeDim);
+			c.Fill(L.X(x), L.Y(y), L.S(sel ? 5 : 3), L.S(rh), sel ? kMainLight : kEdgeDim);
+			// the number strip and the label
+			char num[8];
+			std::snprintf(num, sizeof(num), "%02d", i + 1);
+			Draw::Spaced(c, L, x + 16, y + 10, num, 8, 1.5f, sel ? kMainLight : kMicro);
+			Draw::Text(c, L, x + 42, y + 8, c.Fit(r.label, L.F(15), L.S(300)), 15, sel ? kHeadInk : kInk);
+			Draw::Text(c, L, x + 42, y + 30, c.Fit(r.sub, L.F(11), L.S(300)), 11, kDim);
+			const float xr = x + rw - 16;
+			if (r.isSwitch) {
+				// two segments: AN | AUS, the active one filled
+				const float sw = 54, sh = 24, sy = y + (rh - sh) / 2;
+				for (int k = 0; k < 2; ++k) {
+					const float sx = xr - (2 - k) * sw;
+					const bool  on = (k == 0) == (r.value == 0);
+					const Rgb   fill = on ? (k == 0 ? kMain : kUsed) : kPanelFill;
+					Draw::Chamfer(c, L, sx, sy, sw - 2, sh, 5, fill, on ? (sel ? kWhite : kEdge) : kEdgeDim);
+					const std::string& t = r.values[std::size_t(k)];
+					const float tw = Draw::SpacedWidth(c, L, t, 9, 1.5f);
+					Draw::Spaced(c, L, sx + (sw - 2 - tw) / 2, sy + 7, t, 9, 1.5f, on ? kWhite : kMicro);
+				}
+			} else {
+				// ‹ value ›, and under it one dot per option
+				const std::string& t = r.values[std::size_t(r.value)];
+				const float        tw = Draw::SpacedWidth(c, L, t, 10, 1.5f);
+				const float        boxW = 170, bx = xr - boxW, by = y + 9;
+				Draw::Chamfer(c, L, bx, by, boxW, 24, 5, sel ? kMain : kPanelFill, sel ? kWhite : kEdgeDim, sel ? 0.55f : 1.0f);
+				Draw::Text(c, L, bx + 8, by + 3, "‹", 14, sel ? kWhite : kMicro);
+				Draw::Right(c, L, xr - 8, by + 3, "›", 14, sel ? kWhite : kMicro);
+				Draw::Spaced(c, L, bx + (boxW - tw) / 2, by + 7, t, 10, 1.5f, sel ? kWhite : kMainLight);
+				const int   n = int(r.values.size());
+				const float dw = 14, dx = bx + (boxW - float(n) * dw) / 2;
+				for (int k = 0; k < n; ++k)
+					c.Fill(L.X(dx + float(k) * dw + 3), L.Y(by + 31), L.S(8), L.S(3), k == r.value ? kMainLight : kEdgeDim);
+			}
+		}
+		Draw::Spaced(c, L, 44, 452, s.footer, 7.5f, 1, kMicro);
+		LiveMark(c, L, 44, 474, s.fx.tMs, s.live);
+		Draw::SignalBars(c, L, 600, 480, s.fx.tMs);
+		return Finish(c, L, s.prompts, s.fx, false);
+	}
+
 	Image DrawTarget(const TargetScene& s, int w, int h)
 	{
 		Layout L;

@@ -103,6 +103,27 @@ namespace Hack
 		Effects                  fx;
 	};
 
+	// the options in the app's own look: one row per option, a switch (AN / AUS) or a choice (‹ value ›)
+	struct OptionRow
+	{
+		std::string              label, sub;
+		std::vector<std::string> values;  // a switch: two values (on, off); a choice: its options
+		int                      value = 0;
+		bool                     isSwitch = false;
+	};
+
+	struct OptionsScene
+	{
+		HeadInfo               head;
+		std::string            panelTitle, panelRight, footer;
+		std::vector<OptionRow> rows;
+		int                    selected = 0;
+		std::string            live;
+		Prompts                prompts;
+		Effects                fx;
+	};
+
+	Image DrawOptions(const OptionsScene& a_s, int a_w, int a_h);
 	Image DrawTarget(const TargetScene& a_s, int a_w, int a_h);
 	Image DrawMessage(const MessageScene& a_s, int a_w, int a_h);
 	Image DrawPlay(const PlayScene& a_s, int a_w, int a_h);
