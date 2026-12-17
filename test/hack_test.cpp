@@ -627,8 +627,6 @@ namespace
 		s.footer = "ÄNDERUNGEN GELTEN SOFORT · AUCH UNTER EINSTELLUNGEN > APP-EINSTELLUNGEN";
 		s.live = "KONFIGURATION";
 		s.rows = { { "Effekte", "Scanlines und Glitches · aus: ruhiges Bild, weniger Last", { "AN", "AUS" }, 0, true },
-			{ "Zeitlimit", "Jeder Hack läuft auf Zeit, je nach Schloss", { "AN", "AUS" }, 0, true },
-			{ "Digipicks verbrauchen", "Ein Versuch kostet einen Digipick", { "AN", "AUS" }, 0, true },
 			{ "Sprache", "Automatisch folgt der Sprache des Spiels", { "AUTOMATISCH", "DEUTSCH", "ENGLISH" }, 0, false },
 			{ "Scanner-Anzeige", "Was der Modellrahmen beim Suchen zeigt", { "MUSTER", "FREQUENZ", "WASSERFALL", "RINGSPEKTRUM" }, 1, false } };
 		s.prompts = { { "↑ ↓", "Wählen" }, { "← →", "Ändern" }, { "Rücktaste", "Zurück" } };
@@ -636,11 +634,14 @@ namespace
 		s.selected = 0;
 		Save(DrawOptions(s, 636, 566), "70_options_switch");
 		Save(DrawOptions(s, 1272, 1132), "70b_options_switch_2x");
-		s.selected = 4;
+		s.selected = 2;
 		Save(DrawOptions(s, 636, 566), "71_options_choice");
-		s.rows[1].value = 1;
-		s.selected = 1;
-		Save(DrawOptions(s, 636, 566), "72_options_off");
+		Save(DrawOptions(s, 1272, 1132), "71b_options_choice_2x");
+		// empty: everything around, no options
+		s.rows.clear();
+		s.footer.clear();
+		Save(DrawOptions(s, 636, 566), "73_options_empty");
+		Save(DrawOptions(s, 1272, 1132), "73b_options_empty_2x");
 	}
 
 	void TestGames()
