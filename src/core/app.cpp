@@ -615,9 +615,6 @@ namespace Hack
 				case kInaccessible: s.text = T("Dieses Schloss ist unzugänglich.", "This lock is inaccessible."); break;
 				default: s.text = T("Dieses Schloss ist nicht für Digipicks gemacht.", "This lock is not made for digipicks."); break;
 				}
-				s.lines = { T("Schlösser mit Schlüssel oder „unzugänglich“ bleiben zu", "Locks that need a key or are inaccessible stay shut"),
-					T("Türen, die ein Terminal steuert, bleiben zu", "Doors that a terminal controls stay shut"),
-					T("So bleiben Quests unberührt", "So quests stay untouched") };
 			}
 			s.prompts = { { "Enter", T("Optionen", "Options") }, { BackKey(), T("Zurück", "Back") } };
 			s.gear = s.gearSel = true;

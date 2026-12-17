@@ -1,5 +1,8 @@
 StarPhone Hacking („Override“): Hacking-Minispiel für Schlösser, als App für StarPhone Pro Max.
 
+Neu in 0.8.5:
+- Gesperrte Schlösser: Die drei allgemeinen Hinweiszeilen unter dem Grund entfallen
+
 Neu in 0.8.4:
 - Testmenü entfernt (die Taste ↑ hat in der App keine Funktion mehr)
 - Der manuelle Weg (Datenstrom) spielt sich zwei Schlossstufen schwerer als das Schloss: Anfänger → Experte, Fortgeschritten → Meister, Experte und Meister bleiben Meister; die Stufenanzeige oben zeigt während des Hacks die gespielte Stufe
