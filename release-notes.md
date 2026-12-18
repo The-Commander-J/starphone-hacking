@@ -1,5 +1,10 @@
 StarPhone Hacking („Override“): Hacking-Minispiel für Schlösser, als App für StarPhone Pro Max.
 
+Neu in 0.8.10:
+- Optionsseite: Die Optionen stehen jetzt direkt unter dem Kopf (vor den Release Notes), ↓ wählt sofort die erste Option
+- Neuer Abschnitt „USER MANUAL“ unter den Optionen (Digipick-Weg nach Fertigkeit, MANUAL MODE und der Watchdog-Alarm), danach die Release Notes wie bisher
+- Hinter der letzten Option liest ↓ weiter bis zum Seitenende, ↑ führt zurück in die Optionen
+
 Neu in 0.8.9:
 - Alarmleiste im Hack: ein eigenes Band zwischen Zielfragment/Segmenten und dem Datenstrom, mit rotem Rand, „ALARM · SICHERHEITSPEGEL“, 24 schrägen Segmenten (Marken bei 25/50/75 %) und dem Stand in Prozent; ausgelöst: „ALARM AUSGELÖST“, alle Segmente voll und blinkend
 - Die rote Linie unter dem Kopf entfällt

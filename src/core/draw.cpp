@@ -295,19 +295,6 @@ namespace Hack
 			info("Novice-Master", "Levels", "Crack(s)", "4 MODES");
 			info("StarPhone Pro Max", "Platform", "Distribution", "SolNet");
 			empty();
-			line({ { "  " + NfoSpaced("RELEASE") + "   " + NfoSpaced("NOTES"), kHeadInk } });
-			line({ { rule, kMicro } });
-			empty();
-			for (const char* t : { "  Hack or get hacked! With Override, you've got the power to unlock any",
-					 "  terminal, container or door at your fingertips! Crack down the entire",
-					 "  system and take back what is rightfully yours... and anything else you",
-					 "  can find, if you must... With Override, no one is locking you out of", "  your freedom ever again!" })
-				line({ { t } });
-			empty();
-			line({ { "  Feeling like a pro? Try " }, { "MANUAL MODE", kGold }, { "! Rewrite any security code and" } });
-			line({ { "  keep your precious Digipicks! Just don't trigger the alarm or someone" } });
-			line({ { "  might be really pissed..." } });
-			empty();
 			line({ { "  " + NfoSpaced("OPTIONS"), kHeadInk } });
 			line({ { rule, kMicro } });
 			for (int i = 0; i < int(s.options.size()); ++i) {
@@ -327,6 +314,30 @@ namespace Hack
 				}
 				L.push_back(std::move(l));
 			}
+			empty();
+			line({ { "  " + NfoSpaced("USER") + "   " + NfoSpaced("MANUAL"), kHeadInk } });
+			line({ { rule, kMicro } });
+			empty();
+			line({ { "  Utilizing 1x Digipick per attempt, hack and unlock any target according to" } });
+			line({ { "  your skill level." } });
+			empty();
+			line({ { "  Ran out of Digipicks? Try your luck in " }, { "MANUAL MODE", kGold }, { " to Override\xE2\x84\xA2 any target" } });
+			line({ { "  of any difficulty. But watch out for the Watchdog: Manually hacking" } });
+			line({ { "  without the safety protocols of Override might trigger an alarm and give" } });
+			line({ { "  away your position!" } });
+			empty();
+			line({ { "  " + NfoSpaced("RELEASE") + "   " + NfoSpaced("NOTES"), kHeadInk } });
+			line({ { rule, kMicro } });
+			empty();
+			for (const char* t : { "  Hack or get hacked! With Override, you've got the power to unlock any",
+					 "  terminal, container or door at your fingertips! Crack down the entire",
+					 "  system and take back what is rightfully yours... and anything else you",
+					 "  can find, if you must... With Override, no one is locking you out of", "  your freedom ever again!" })
+				line({ { t } });
+			empty();
+			line({ { "  Feeling like a pro? Try " }, { "MANUAL MODE", kGold }, { "! Rewrite any security code and" } });
+			line({ { "  keep your precious Digipicks! Just don't trigger the alarm or someone" } });
+			line({ { "  might be really pissed..." } });
 			empty();
 			line({ { rule, kMicro } });
 			line({ { "greetz to all digipick-less souls out there \xC2\xB7 no ICE was harmed", kMicro } }, true);

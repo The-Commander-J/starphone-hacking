@@ -167,6 +167,7 @@ namespace Hack
 		m_view = View::kSettings;
 		m_optSel = -1;
 		m_optScroll = 0;
+		m_optPast = false;
 		m_screenStart = m_host.Millis();
 		Show();
 	}
@@ -183,7 +184,7 @@ namespace Hack
 		return s;
 	}
 
-	// ↓ scrolls the notes until the options are in view, then walks through them; ↑ goes back the same way
+	// the options come first: ↓ walks through them, then reads on through the manual and the notes; ↑ goes back the same way
 	int App::OptionsKey(int a_key)
 	{
 		const NfoScene   s = Nfo();
@@ -191,17 +192,26 @@ namespace Hack
 		const int        n = int(s.options.size());
 		constexpr float  kStep = 42;
 		if (a_key == kBack) return Scan(), 1;
+		// the options in full view (and the page scrolled so they are)
+		const auto optionsShown = [&]() { return m_optScroll <= m.optionsTop - 30 && m_optScroll + m.viewH >= m.optionsBottom + 8; };
+		const auto showOptions = [&]() {
+			m_optScroll = std::clamp(m_optScroll, std::max(0.0f, m.optionsBottom + 8 - m.viewH), std::max(0.0f, m.optionsTop - 30));
+		};
 		if (a_key == kDown) {
 			if (m_optSel >= 0 && m_optSel < n - 1) ++m_optSel;
-			else if (m_optSel >= 0) m_optScroll = m.maxScroll;  // past the last option: the end of the page
-			else if (m_optScroll + m.viewH >= m.optionsBottom || m_optScroll >= m.maxScroll) {
-				m_optSel = 0;
-				m_optScroll = std::max(m_optScroll, std::min(m.maxScroll, m.optionsBottom - m.viewH + 40));
-			} else m_optScroll = std::min(m.maxScroll, m_optScroll + kStep);
+			else if (m_optSel >= 0) m_optSel = -1, m_optPast = true, m_optScroll = std::min(m.maxScroll, m_optScroll + kStep);  // read on
+			else if (!m_optPast && optionsShown()) m_optSel = 0;
+			else m_optScroll = std::min(m.maxScroll, m_optScroll + kStep);
+			if (m_optSel >= 0) showOptions();
 		} else if (a_key == kUp) {
 			if (m_optSel > 0) --m_optSel;
-			else if (m_optSel == 0) m_optSel = -1;
-			else m_optScroll = std::max(0.0f, m_optScroll - kStep);
+			else if (m_optSel == 0) m_optSel = -1, m_optScroll = 0;
+			else if (m_optPast && optionsShown()) m_optSel = n - 1, m_optPast = false;
+			else {
+				m_optScroll = std::max(0.0f, m_optScroll - kStep);
+				if (m_optPast && optionsShown()) m_optSel = n - 1, m_optPast = false;
+			}
+			if (m_optSel >= 0) showOptions();
 		} else if ((a_key == kLeft || a_key == kRight || a_key == kEnter) && m_optSel >= 0) {
 			const int d = a_key == kLeft ? -1 : 1;
 			auto      wrap = [d](int v, int k) { return (v + d + k) % k; };

@@ -633,9 +633,10 @@ namespace
 		CHECK(app.CurrentView() == App::View::kSettings);
 		CHECK(host.page.find("mem:screen") != std::string::npos);
 		Save(host.screen, "70_options_top");
+		Key(app, kDown);  // the options come first: ↓ chooses the first one
+		Save(host.screen, "70b_options_first");
 		Key(app, kDown);
-		Save(host.screen, "70b_options_scrolled");
-		for (int i = 0; i < 40; ++i) Key(app, kDown);  // to the end: the last option chosen
+		Key(app, kDown);
 		Save(host.screen, "71_options_scanner");
 		Key(app, kRight);
 		CHECK(app.Options().scanStyle == 2 && host.store[kGlobal]["scan"] == "2");
@@ -652,6 +653,13 @@ namespace
 		Save(host.screen, "73_options_english");
 		Key(app, kRight);
 		CHECK(app.Options().language == 0);
+		// read on past the options to the end of the page and back
+		for (int i = 0; i < 40; ++i) Key(app, kDown);
+		Save(host.screen, "75_options_end");
+		Key(app, kLeft);  // nothing chosen: no change
+		CHECK(app.Options().scanStyle == 2 && app.Options().language == 0);
+		for (int i = 0; i < 40; ++i) Key(app, kUp);
+		Save(host.screen, "76_options_back_top");
 		host.w = 1272, host.h = 1132;
 		app.Redraw();
 		Save(host.screen, "74_options_2x");

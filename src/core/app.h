@@ -21,7 +21,7 @@
 namespace Hack
 {
 	inline constexpr const char* kAppId = "commanderj.hacking";
-	inline constexpr const char* kVersion = "0.8.9";
+	inline constexpr const char* kVersion = "0.8.10";
 	inline constexpr int         kAmbRowMs = 90;    // the scanner's waterfall: a row every ... ms
 	inline constexpr int         kScanMs = 400;     // the running search, every ... ms
 	inline constexpr int         kLockOnMs = 800;   // the lock-on animation
@@ -166,6 +166,7 @@ namespace Hack
 		int                       m_alarmPeople = 0;
 		float                     AlarmNow() const;
 		int                       m_optSel = -1;     // the options page: the chosen option, -1 while reading
+		bool                      m_optPast = false; // the options page: read on past the options
 		float                     m_optScroll = 0;   // the options page: how far it is scrolled (design units)   // the level the running game plays at (the manual way: harder than the lock)
 
 		std::mutex                m_drawLock;
