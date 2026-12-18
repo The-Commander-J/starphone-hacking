@@ -38,7 +38,7 @@ namespace Hack
 		enum NoteKind { kGood, kWarn, kBad, kSkip };
 
 		// the stream's geometry, in design units (the play area of a 636 x 500 page)
-		static constexpr float kTop = 164, kBottom = 486, kCardH = 84, kPitch = 88, kColW = 188, kColGap = 6, kLeft = 30;
+		static constexpr float kTop = 198, kBottom = 486, kCardH = 76, kPitch = 80, kColW = 188, kColGap = 6, kLeft = 30;
 		// the stream stands still most of the time (the text stays sharp and readable); then all visible cards are
 		// replaced at once: the columns glide up by a whole page. The glide comes at the end of each interval, so the
 		// stream starts still. The rate of cards stays the same as a steady stream at m_cfg.speed.

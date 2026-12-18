@@ -169,6 +169,9 @@ namespace Hack
 			int nowMs = 0;  // the app's clock when the picture was asked for (the painter's tMs runs on from there)
 		};
 
+		// the layout under the strip: the alarm band, then the stream or program panel
+		constexpr float kBandY = 129, kBandH = 32, kPanelY = 166, kPanelH = 324, kCardY = 198, kCardStep = 86, kProgH = 80;
+
 		// ---------------- stage 1 ----------------
 		void PaintStream(Canvas& c, const Layout& L, int tMs, const DataStream& d, bool de, float a_fade)
 		{
@@ -208,7 +211,7 @@ namespace Hack
 			Draw::Bar(c, L, 372, 117, 228, 3, d.TimeMs() > 0 ? float(d.TimeLeftMs()) / float(d.TimeMs()) : 1.0f, low ? kAlarm : kEdge);
 
 			// the stream
-			Draw::Panel(c, L, 24, 132, 588, 358, de ? "DATENSTROM" : "DATA STREAM", de ? "3 SPALTEN · LAUF NACH OBEN" : "3 COLUMNS · RUNNING UP");
+			Draw::Panel(c, L, 24, kPanelY, 588, kPanelH, de ? "DATENSTROM" : "DATA STREAM", de ? "3 SPALTEN · LAUF NACH OBEN" : "3 COLUMNS · RUNNING UP");
 			c.Clip(L.Y(DS::kTop), L.Y(DS::kBottom));
 			const long first = d.FirstRow();
 			float      selY = d.RowY(d.SelRow());
@@ -235,6 +238,52 @@ namespace Hack
 			c.NoClip();
 			if (a_fade <= 0 && d.Stage() == DS::kStream) Window(c, L, DS::ColX(d.SelCol()), selY - 2, DS::kColW, DS::kCardH + 4, DS::kTop);
 			if (a_fade > 0) c.Fill(L.X(26), L.Y(DS::kTop), L.S(584), L.S(DS::kBottom - DS::kTop), kBg, std::min(0.88f, a_fade));
+		}
+
+		// ---------------- the alarm band (manual way) ----------------
+		// between the strip and the stream: a red edge, the label, 24 leaning segments, the level in per cent
+		constexpr int   kSegments = 24;
+
+		// a parallelogram leaning right, drawn line by line
+		void Lean(Canvas& c, const Layout& L, float x, float y, float w, float h, float a_lean, Rgb a_col, float a_alpha, bool a_outline)
+		{
+			const int y0 = L.Y(y), y1 = L.Y(y + h);
+			const int px = std::max(1, L.S(1));
+			for (int py = y0; py < y1; ++py) {
+				const float t = y1 > y0 ? float(y1 - 1 - py) / float(y1 - y0) : 0;  // 0 at the bottom, 1 at the top
+				const int   lx = L.X(x + a_lean * t), rx = L.X(x + w + a_lean * t);
+				if (!a_outline || py < y0 + px || py >= y1 - px) c.Fill(lx, py, rx - lx, 1, a_col, a_alpha);
+				else c.Fill(lx, py, px, 1, a_col, a_alpha), c.Fill(rx - px, py, px, 1, a_col, a_alpha);
+			}
+		}
+
+		void AlarmBand(Canvas& c, const Layout& L, int tMs, const AlarmInfo& a)
+		{
+			const float lvl = std::clamp(a.raised ? 1.0f : std::max(0.0f, a.level), 0.0f, 1.0f);
+			const bool  blink = a.raised && (tMs / 300) % 2 == 0;
+			const bool  hot = a.raised || lvl >= 0.66f;
+			Draw::Chamfer(c, L, 24, kBandY, 588, kBandH, 6, kPanelFill, hot ? Rgb{ 150, 40, 90 } : kEdgeDim, 0.96f);
+			c.Fill(L.X(25), L.Y(kBandY + 3), std::max(2, L.S(4)), L.S(kBandH - 6), kAlarm, blink ? 0.45f : 1.0f);
+			Draw::Spaced(c, L, 38, kBandY + 6, a.raised ? (a.de ? "ALARM AUSGELÖST" : "ALARM RAISED") : "ALARM", 9, 1.6f, kAlarm, blink ? 0.55f : 1.0f);
+			Draw::Spaced(c, L, 38, kBandY + 19, a.de ? "SICHERHEITSPEGEL" : "SECURITY LEVEL", 6, 1.0f, kMicro);
+			// the segments: lit up to the level
+			const float x0 = 176, x1 = 520, gap = 3, sh = 14, sy = kBandY + 9, lean = 4;
+			const float sw = (x1 - x0 - lean - gap * float(kSegments - 1)) / float(kSegments);
+			const int   lit = int(lvl * float(kSegments) + 0.5f);
+			for (int i = 0; i < kSegments; ++i) {
+				const float x = x0 + float(i) * (sw + gap);
+				if (i < lit) Lean(c, L, x, sy, sw, sh, lean, kAlarm, blink ? 0.5f : 0.95f, false);
+				else Lean(c, L, x, sy, sw, sh, lean, Rgb{ 74, 24, 52 }, 0.9f, false);
+			}
+			// ticks at a quarter, half and three quarters
+			for (int q = 1; q < 4; ++q) {
+				const float x = x0 + (x1 - x0 - lean) * float(q) / 4.0f - gap / 2;
+				c.Fill(L.X(x), L.Y(sy + sh + 3), std::max(1, L.S(1)), L.S(4), kMicro);
+			}
+			char pct[16];
+			std::snprintf(pct, sizeof(pct), "%d %%", int(lvl * 100 + 0.5f));
+			const float pw = Draw::SpacedWidth(c, L, pct, 11, 1.0f);
+			Draw::Spaced(c, L, 600 - pw, kBandY + 10, pct, 11, 1.0f, hot ? kAlarm : Rgb{ 214, 120, 160 }, blink ? 0.55f : 1.0f);
 		}
 
 		// ---------------- stage 2 ----------------
@@ -319,12 +368,12 @@ namespace Hack
 
 		void PaintRewrite(Canvas& c, const Layout& L, int tMs, const DataStream& d, bool de, float a_slotAlpha, bool a_controls)
 		{
-			Draw::Panel(c, L, 24, 132, 588, 358, de ? "PROGRAMM" : "PROGRAM", de ? "FRAGMENTE · CODE UMSCHREIBEN" : "FRAGMENTS · REWRITE THE CODE");
+			Draw::Panel(c, L, 24, kPanelY, 588, kPanelH, de ? "PROGRAMM" : "PROGRAM", de ? "FRAGMENTE · CODE UMSCHREIBEN" : "FRAGMENTS · REWRITE THE CODE");
 			Box  pop;
 			bool popAt = false;
 			for (int f = 0; f < 3; ++f) {
 				Box b;
-				ProgramCard(c, L, tMs, d, f, 34, 164 + float(f) * 96, 568, 88, a_slotAlpha, &b);
+				ProgramCard(c, L, tMs, d, f, 34, kCardY + float(f) * kCardStep, 568, kProgH, a_slotAlpha, &b);
 				if (b.w > 0) pop = b, popAt = true;
 			}
 			if (!a_controls) return;
@@ -357,7 +406,7 @@ namespace Hack
 			if (d.PopupOpen() && popAt) {
 				const auto& sl = d.Slots()[std::size_t(d.Cursor())];
 				const float ph = 26 + float(sl.opts.size()) * 22;
-				const float px = std::min(pop.x + pop.w + 14, 600.0f - 150), py = std::clamp(pop.y - 22, 140.0f, 486.0f - ph);
+				const float px = std::min(pop.x + pop.w + 14, 600.0f - 150), py = std::clamp(pop.y - 22, kPanelY + 8, 486.0f - ph);
 				Draw::Chamfer(c, L, px, py, 150, ph, 6, kPanelFill, kEdge, 0.98f);
 				Draw::Spaced(c, L, px + 10, py + 7, de ? "ERSETZEN DURCH" : "REPLACE WITH", 6.5f, 0.8f, kMicro);
 				for (std::size_t i = 0; i < sl.opts.size(); ++i) {
@@ -382,7 +431,7 @@ namespace Hack
 			if (!late) PaintStream(c, L, tMs, d, de, fade);
 			else {
 				PaintStrip2(c, L, tMs, d, de);
-				Draw::Panel(c, L, 24, 132, 588, 358, de ? "PROGRAMM" : "PROGRAM", de ? "FRAGMENTE WERDEN ENTSCHLÜSSELT" : "DECRYPTING FRAGMENTS");
+				Draw::Panel(c, L, 24, kPanelY, 588, kPanelH, de ? "PROGRAMM" : "PROGRAM", de ? "FRAGMENTE WERDEN ENTSCHLÜSSELT" : "DECRYPTING FRAGMENTS");
 			}
 			if (a < 500)
 				for (int i = 0; i < 3; ++i) {
@@ -392,7 +441,7 @@ namespace Hack
 			if (!late && a >= 400) {
 				const std::string t = de ? "SEGMENTE ZUSAMMENGEFÜHRT" : "SEGMENTS JOINED";
 				const float       tw = Draw::SpacedWidth(c, L, t, 9, 2);
-				Draw::Spaced(c, L, 318 - tw / 2, 150, t, 9, 2, kWhite, Part(a, 400, 300));
+				Draw::Spaced(c, L, 318 - tw / 2, kPanelY + 18, t, 9, 2, kWhite, Part(a, 400, 300));
 			}
 			for (int i = 0; i < 3; ++i) {
 				const int   from = 380 + i * 130;
@@ -400,8 +449,8 @@ namespace Hack
 				const float p2 = Ease(Part(a, 1050 + i * 110, 650));  // small -> large
 				if (a < from) continue;
 				const float sx = 372 + float(i) * 46, sy = 86, sw = 42, sh = 26;
-				const float mx = DS::ColX(i), my = 262, mw = DS::kColW, mh = DS::kCardH;
-				const float bx = 34, by = 164 + float(i) * 96, bw = 568, bh = 88;
+				const float mx = DS::ColX(i), my = 296, mw = DS::kColW, mh = DS::kCardH;
+				const float bx = 34, by = kCardY + float(i) * kCardStep, bw = 568, bh = kProgH;
 				CardLook    k;
 				k.x = Lerp(Lerp(sx, mx, p1), bx, p2), k.y = Lerp(Lerp(sy, my, p1), by, p2);
 				k.w = Lerp(Lerp(sw, mw, p1), bw, p2), k.h = Lerp(Lerp(sh, mh, p1), bh, p2);
@@ -420,7 +469,7 @@ namespace Hack
 			if (late) Draw::Reveal(c, L, 24, 60, 590, 66, Part(a, 1700, 500), false);
 		}
 
-		void PaintStage(Canvas& c, const Layout& L, int tMs, const DataStream& d, bool de)
+		void PaintStage(Canvas& c, const Layout& L, int tMs, const DataStream& d, bool de, const AlarmInfo& a_alarm)
 		{
 			const Build b{ tMs };
 			switch (d.Stage()) {
@@ -436,12 +485,14 @@ namespace Hack
 				break;
 			default: PaintStream(c, L, tMs, d, de, 0); break;
 			}
+			AlarmBand(c, L, tMs, a_alarm);
 			// the build-up: the boxes unfold, the columns run in one after the other
 			if (!b.Done(kBuildMs)) {
 				for (int col = 0; col < 3; ++col)
 					Draw::Reveal(c, L, DataStream::ColX(col) - 3, DataStream::kTop, DataStream::kColW + 6, DataStream::kBottom - DataStream::kTop,
 						b.P(420 + col * 160, 420), true, true);
-				Draw::Reveal(c, L, 24, 132, 588, 360, b.P(120, 320), true);
+				Draw::Reveal(c, L, 24, kPanelY, 588, kPanelH + 2, b.P(120, 320), true);
+				Draw::Reveal(c, L, 24, kBandY, 588, kBandH + 2, b.P(60, 300), false);
 				Draw::Reveal(c, L, 24, 60, 330, 66, b.P(0, 280), false);
 				Draw::Reveal(c, L, 362, 60, 252, 66, b.P(100, 300), false);
 			}
@@ -549,7 +600,7 @@ namespace Hack
 		Painter Paint(bool a_de, int a_nowMs) const override
 		{
 			(void)a_nowMs;
-			return [d = m_ds, a_de](Canvas& c, const Layout& L, int tMs) { PaintStage(c, L, tMs, d, a_de); };
+			return [d = m_ds, a_de, al = m_alarm](Canvas& c, const Layout& L, int tMs) { PaintStage(c, L, tMs, d, a_de, al); };
 		}
 
 		Prompts Keys(bool a_de, const std::string& a_backKey) const override

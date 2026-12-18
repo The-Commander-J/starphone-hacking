@@ -27,10 +27,20 @@ namespace Hack
 		int                      matched = 0;  // codes at the end of the buffer that already start the sequence
 	};
 
+	// the manual way's alarm, for the games that show it (level -1: not shown)
+	struct AlarmInfo
+	{
+		float level = -1;    // 0..1
+		float next = 0;      // what one more failed try adds
+		bool  raised = false;
+		bool  de = true;
+	};
+
 	class MiniGame
 	{
 	public:
 		using Painter = std::function<void(Canvas&, const Layout&, int a_tMs)>;
+		void SetAlarm(const AlarmInfo& a_alarm) { m_alarm = a_alarm; }
 
 		virtual ~MiniGame() = default;
 		virtual std::string Id() const = 0;
@@ -65,6 +75,9 @@ namespace Hack
 		virtual Prompts Keys(bool a_de, const std::string& a_backKey) const = 0;
 		// keys that win from the start of a round (the tests play with them)
 		virtual std::vector<int> WinningKeys() const = 0;
+
+	protected:
+		AlarmInfo m_alarm;
 	};
 
 	// the game for a kind of object: doors get the conduit grid, terminals the memory dump, the rest the code grid

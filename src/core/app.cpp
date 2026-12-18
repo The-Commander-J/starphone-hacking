@@ -107,12 +107,6 @@ namespace Hack
 			const int  lvl = manual ? m_playLevel : m_target.level;
 			h.chip = Hackable(lvl) || lvl >= 0 ? LevelName(lvl) : "";
 			h.chipCol = LevelColor(lvl);
-			// the alarm: only while the manual way runs (and its outro and result)
-			if (manual) {
-				h.alarm = m_alarmRaised ? 1.0f : AlarmNow();
-				h.alarmNext = m_view == View::kPlay && !m_won ? AlarmFill(m_target.level) : 0;
-				h.alarmLabel = m_alarmRaised ? T("ALARM AUSGELÖST", "ALARM RAISED") : "ALARM";
-			}
 		}
 		std::snprintf(buf, sizeof(buf), "%s 0x%06X", German() ? "KNOTEN" : "NODE", unsigned(m_target.formId & 0xFFFFFF));
 		switch (m_view) {
@@ -692,6 +686,8 @@ namespace Hack
 			PlayScene s;
 			s.head = head;
 			s.fx = fx;
+			// the manual way's alarm: shown in the game, between its strip and its panel
+			if (m_manual) m_mini->SetAlarm({ m_alarmRaised ? 1.0f : AlarmNow(), m_view == View::kPlay && !m_won ? AlarmFill(m_target.level) : 0, m_alarmRaised, de });
 			s.paint = m_mini->Paint(de, fx.tMs);
 			s.intro = m_intro;
 			char node[64];

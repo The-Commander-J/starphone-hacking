@@ -15,9 +15,6 @@ namespace Hack
 	{
 		std::string micro1, micro2, target, chip;
 		Rgb         chipCol = kGold;
-		float       alarm = -1;      // the manual way's alarm for this lock, 0..1 (-1: not shown)
-		float       alarmNext = 0;   // what one more failed try adds
-		std::string alarmLabel;
 	};
 
 	struct Effects

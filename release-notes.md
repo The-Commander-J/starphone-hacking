@@ -1,5 +1,10 @@
 StarPhone Hacking („Override“): Hacking-Minispiel für Schlösser, als App für StarPhone Pro Max.
 
+Neu in 0.8.9:
+- Alarmleiste im Hack: ein eigenes Band zwischen Zielfragment/Segmenten und dem Datenstrom, mit rotem Rand, „ALARM · SICHERHEITSPEGEL“, 24 schrägen Segmenten (Marken bei 25/50/75 %) und dem Stand in Prozent; ausgelöst: „ALARM AUSGELÖST“, alle Segmente voll und blinkend
+- Die rote Linie unter dem Kopf entfällt
+- Datenstrom und Programm dafür etwas gestaucht (Karten niedriger), die unterste Kachelreihe bleibt angeschnitten wie bisher
+
 Neu in 0.8.8:
 - Zu niedriger Sicherheits-Rang: rotes Warndreieck und zwei Zeilen „Sicherheit Rang 2 nötig. / Manuelle Überbrückung notwendig.“ links neben dem Modell
 - Der Alarm des manuellen Wegs gilt jetzt für alle Schlösser gemeinsam und ist nur noch im Hack (und dessen Ergebnis) zu sehen
