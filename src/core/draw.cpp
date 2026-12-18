@@ -1,5 +1,6 @@
 #include "core/draw.h"
 #include "core/nfo_logo.h"
+#include "core/util.h"
 #include "core/wire.h"
 
 #include <algorithm>
@@ -483,8 +484,26 @@ namespace Hack
 				Draw::Spaced(c, L, bx + bw / 2 - Draw::SpacedWidth(c, L, s.sizeText, 7.5f, 1.2f) / 2, by + bh - 20, st, 7.5f, 1.2f, kDim);
 			}
 		}
-		if (!s.warn.empty() && a >= 380 + i * 120)
-			Draw::Text(c, L, 44, y + 4, Decode(c.Fit(s.warn, L.F(13), L.S(548)), Ramp(a, 380 + i * 120, 300), a, 5), 13, kAlarm);
+		if (!s.warn.empty() && a >= 380 + i * 120) {
+			// left of the model box; a warning triangle in front when asked
+			float tx = 44;
+			if (s.warnIcon) {
+				const float tw = 16, th = 14, ty = y + 5;
+				for (int row = 0; row < L.S(th); ++row) {
+					const float f = float(row) / float(L.S(th));
+					const int   half = int(f * L.F(tw) / 2);
+					c.Fill(L.X(tx + tw / 2) - half, L.Y(ty) + row, half * 2 + 1, 1, kAlarm);
+				}
+				c.Fill(L.X(tx + tw / 2) - L.S(1), L.Y(ty + 4), std::max(2, L.S(2)), L.S(5), Rgb{ 26, 8, 16 });
+				c.Fill(L.X(tx + tw / 2) - L.S(1), L.Y(ty + 10.5f), std::max(2, L.S(2)), L.S(2), Rgb{ 26, 8, 16 });
+			}
+			if (s.warnIcon) tx += 22;
+			float ly = y + 4;
+			for (const auto& line : Split(s.warn, '\n')) {
+				Draw::Text(c, L, tx, ly, Decode(c.Fit(line, L.F(13), L.S(318 - tx)), Ramp(a, 380 + i * 120, 300), a, 5), 13, kAlarm);
+				ly += 18;
+			}
+		}
 		// the buttons slide in last
 		float bx = 44;
 		for (int b = 0; b < 2; ++b) {

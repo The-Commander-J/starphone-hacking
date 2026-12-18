@@ -35,7 +35,8 @@ namespace Hack
 		std::string                                      button, button2;  // start (digipick) and the manual way
 		int                                              selected = 0;     // the chosen button
 		bool                                             buttonOff = false;  // start not possible (no digipicks)
-		std::string                                      warn;       // red line (no digipicks ...)
+		std::string                                      warn;       // red lines (no digipicks ...), '\n' between lines
+		bool                                             warnIcon = false;  // a red warning triangle before it
 		int                                              lockAge = -1;  // ms since the target was found (lock-on), -1 none
 		std::string                                      live;          // the running search, bottom left
 		Prompts                                          prompts;

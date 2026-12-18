@@ -1,5 +1,9 @@
 StarPhone Hacking („Override“): Hacking-Minispiel für Schlösser, als App für StarPhone Pro Max.
 
+Neu in 0.8.8:
+- Zu niedriger Sicherheits-Rang: rotes Warndreieck und zwei Zeilen „Sicherheit Rang 2 nötig. / Manuelle Überbrückung notwendig.“ links neben dem Modell
+- Der Alarm des manuellen Wegs gilt jetzt für alle Schlösser gemeinsam und ist nur noch im Hack (und dessen Ergebnis) zu sehen
+
 Neu in 0.8.7:
 - Fertigkeit „Sicherheit“ wie im Spiel: Mit Digipick braucht Fortgeschritten Rang 1, Experte Rang 2, Meister Rang 3. Reicht der Rang nicht, ist „Hack starten“ gesperrt („Sicherheit Rang 2 nötig. Manuell geht es trotzdem.“) und „Manuell“ vorgewählt
 - Alarm beim manuellen Weg: Jeder gescheiterte oder abgebrochene Versuch füllt den Alarm des Schlosses (Anfänger 25 %, Fortgeschritten 34 %, Experte 50 %, Meister 100 %); er leert sich in etwa 3 Minuten (eine Spielstunde). Angezeigt als rote Linie unter dem Kopf, schraffiert der nächste Versuch

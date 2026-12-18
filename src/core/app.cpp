@@ -107,12 +107,10 @@ namespace Hack
 			const int  lvl = manual ? m_playLevel : m_target.level;
 			h.chip = Hackable(lvl) || lvl >= 0 ? LevelName(lvl) : "";
 			h.chipCol = LevelColor(lvl);
-			// the alarm: while the manual way runs, and on the target while it still holds some
-			const float alarm = AlarmOf(m_target.formId);
-			const bool  showAlarm = manual || (m_view == View::kTarget && Hackable(m_target.level) && (alarm > 0 || m_button == 1));
-			if (showAlarm) {
-				h.alarm = manual && m_alarmRaised ? 1.0f : alarm;
-				h.alarmNext = m_view == View::kTarget || (m_view == View::kPlay && !m_won) ? AlarmFill(m_target.level) : 0;
+			// the alarm: only while the manual way runs (and its outro and result)
+			if (manual) {
+				h.alarm = m_alarmRaised ? 1.0f : AlarmNow();
+				h.alarmNext = m_view == View::kPlay && !m_won ? AlarmFill(m_target.level) : 0;
 				h.alarmLabel = m_alarmRaised ? T("ALARM AUSGELÖST", "ALARM RAISED") : "ALARM";
 			}
 		}
@@ -321,12 +319,10 @@ namespace Hack
 
 	// the manual way's alarm: a failed try fills it by the lock's real level, it drains in kAlarmDrainMs (about an hour
 	// of game time); full: the people near the lock are alarmed
-	float App::AlarmOf(uint32_t a_formId) const
+	float App::AlarmNow() const
 	{
-		const auto it = m_alarms.find(a_formId);
-		if (it == m_alarms.end()) return 0;
-		const float drained = float(m_host.Millis() - it->second.at) / float(kAlarmDrainMs);
-		return std::clamp(it->second.level - drained, 0.0f, 1.0f);
+		const float drained = float(m_host.Millis() - m_alarm.at) / float(kAlarmDrainMs);
+		return std::clamp(m_alarm.level - drained, 0.0f, 1.0f);
 	}
 
 	void App::StartGame(const std::string& a_id)
@@ -362,14 +358,14 @@ namespace Hack
 		}
 		if (m_set.digipicks && !m_keptPick && m_picks != 0 && !m_manual) TakeDigipick();
 		if (m_manual && !m_won) {
-			float level = AlarmOf(m_target.formId) + AlarmFill(m_target.level);
+			float level = AlarmNow() + AlarmFill(m_target.level);
 			if (level >= 0.999f) {
 				m_alarmRaised = true;
 				m_alarmPeople = m_gameIf.RaiseAlarm(m_target.formId);
 				m_host.Log("alarm raised: " + std::to_string(m_alarmPeople) + " people");
 				level = 0;
 			}
-			m_alarms[m_target.formId] = { level, m_host.Millis() };
+			m_alarm = { level, m_host.Millis() };
 		}
 		m_host.Sound(m_won && m_unlocked ? "ok" : "back");
 		m_host.Vibrate(m_won ? 0.3f : 0.6f, m_won ? 0.15f : 0.35f);
@@ -607,7 +603,8 @@ namespace Hack
 			s.buttonOff = (m_set.digipicks && m_picks == 0) || !PickAllowed();
 			if (!PickAllowed()) {
 				const std::string r = std::to_string(m_target.level);
-				s.warn = T("Sicherheit Rang ", "Security rank ") + r + T(" nötig. Manuell geht es trotzdem.", " needed. The manual way still works.");
+				s.warn = T("Sicherheit Rang ", "Security rank ") + r + T(" nötig.\nManuelle Überbrückung notwendig.", " needed.\nManual override required.");
+				s.warnIcon = true;
 			} else if (s.buttonOff) s.warn = T("Keine Digipicks im Inventar. Manuell geht es ohne.", "No digipicks in your inventory. The manual way needs none.");
 			s.button = T("HACK STARTEN", "START HACK");
 			s.button2 = T("MANUELL", "MANUAL");

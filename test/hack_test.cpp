@@ -758,6 +758,7 @@ namespace
 		Tick(app, host, 480);
 		Tick(app, host, 1000);
 		CHECK(app.CurrentView() == App::View::kTarget);
+		Tick(app, host, 900);
 		Save(host.screen, "37_skill_too_low");
 		Key(app, kLeft);  // to the digipick button: Enter does nothing
 		Key(app, kEnter);
@@ -768,7 +769,7 @@ namespace
 		Key(app, kBack);
 		app.OnEvent(Event{ kDialog, "disconnect", 0, 0, "" });
 		for (int i = 0; i < 30 && app.CurrentView() != App::View::kResult; ++i) Tick(app, host, 100);
-		// that was a failed manual try on an expert lock: the alarm is half full and shows on the target
+		// that was a failed manual try on an expert lock: the alarm is half full (it shows in the hack only)
 		Key(app, kEnter);
 		Tick(app, host, 1500);
 		CHECK(app.CurrentView() == App::View::kTarget && game.alarms == 0);
