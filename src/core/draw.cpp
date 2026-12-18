@@ -213,6 +213,16 @@ namespace Hack
 			Draw::Background(c, L);
 			Draw::Rails(c, L, fx.strength > 0 ? fx.tMs : 0);
 			Draw::Header(c, L, head.micro1, head.micro2, head.target, head.chip, head.chipCol);
+			if (head.alarm >= 0) {
+				// the alarm along the line under the header: filled red, the next failed try hatched, the label under it
+				const float a = std::clamp(head.alarm, 0.0f, 1.0f), n = std::clamp(head.alarmNext, 0.0f, 1.0f - a);
+				c.Fill(L.X(24), L.Y(50), L.S(588), std::max(1, L.S(2)), Rgb{ 74, 24, 52 });
+				c.Fill(L.X(24), L.Y(49.5f), L.S(588 * a), std::max(2, L.S(3)), kAlarm);
+				for (float x = 24 + 588 * a; x < 24 + 588 * (a + n) - 1; x += 4) c.Fill(L.X(x), L.Y(49.5f), L.S(2), std::max(2, L.S(3)), kAlarm, 0.45f);
+				char pct[16];
+				std::snprintf(pct, sizeof(pct), " %d %%", int(a * 100 + 0.5f));
+				Draw::Spaced(c, L, 24, 53.5f, head.alarmLabel + pct, 6.5f, 1.2f, a >= 0.66f ? kAlarm : Rgb{ 214, 120, 160 });
+			}
 			return c;
 		}
 

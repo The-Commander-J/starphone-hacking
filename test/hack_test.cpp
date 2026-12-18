@@ -112,6 +112,15 @@ namespace
 		uint32_t unlockedId = 0;
 		int      picks = 3, taken = 0;
 		int      Digipicks() override { return picks; }
+		int      rank = -1;
+		int      SecurityRank() override { return rank; }
+		int      alarms = 0;
+		uint32_t alarmedId = 0;
+		int      RaiseAlarm(uint32_t id) override
+		{
+			++alarms, alarmedId = id;
+			return 2;
+		}
 		Ambient  amb;
 		bool     hasAmb = false;
 		bool     GetAmbient(Ambient& a) override
@@ -741,6 +750,60 @@ namespace
 		game.target = {};
 		Key(app, kBack);  // Back ends the summary too: back to the scan
 		CHECK(app.CurrentView() == App::View::kNoTarget);
+
+		// the Security skill: rank 1 is not enough for an expert lock; the digipick way is off, the manual way is chosen
+		CHECK(SkillAllows(kNovice, 0) && !SkillAllows(kAdvanced, 0) && SkillAllows(kExpert, 2) && !SkillAllows(kMaster, 2) && SkillAllows(kMaster, -1));
+		game.rank = 1;
+		game.target = { true, 0x00051A40, "Waffenschrank", Kind::kContainer, kExpert, 1.4f };
+		Tick(app, host, 480);
+		Tick(app, host, 1000);
+		CHECK(app.CurrentView() == App::View::kTarget);
+		Save(host.screen, "37_skill_too_low");
+		Key(app, kLeft);  // to the digipick button: Enter does nothing
+		Key(app, kEnter);
+		CHECK(app.CurrentView() == App::View::kTarget);
+		Key(app, kRight);
+		Key(app, kEnter);
+		CHECK(app.Mini() && app.Mini()->Id() == "datastream" && app.ManualRound());
+		Key(app, kBack);
+		app.OnEvent(Event{ kDialog, "disconnect", 0, 0, "" });
+		for (int i = 0; i < 30 && app.CurrentView() != App::View::kResult; ++i) Tick(app, host, 100);
+		// that was a failed manual try on an expert lock: the alarm is half full and shows on the target
+		Key(app, kEnter);
+		Tick(app, host, 1500);
+		CHECK(app.CurrentView() == App::View::kTarget && game.alarms == 0);
+		Save(host.screen, "38_alarm_half");
+		// more failed tries fill it (it drains a little in between): the people near the lock are alarmed
+		for (int t = 0; t < 3 && game.alarms == 0; ++t) {
+			if (t > 0) {
+				Key(app, kEnter);
+				Tick(app, host, 1500);
+			}
+			Key(app, kEnter);
+			CHECK(app.ManualRound());
+			Tick(app, host, 2500);
+			if (t == 0) Save(host.screen, "38b_alarm_play");
+			Key(app, kBack);
+			app.OnEvent(Event{ kDialog, "disconnect", 0, 0, "" });
+			for (int i = 0; i < 30 && app.CurrentView() != App::View::kResult; ++i) Tick(app, host, 100);
+		}
+		CHECK(game.alarms == 1 && game.alarmedId == 0x00051A40);
+		Tick(app, host, 300);
+		Save(host.screen, "39_alarm_result");
+		// rank 2: the digipick way is open again
+		game.rank = 2;
+		Key(app, kEnter);
+		Tick(app, host, 1500);
+		CHECK(app.CurrentView() == App::View::kTarget);
+		Key(app, kEnter);
+		CHECK(app.Mini() && app.Mini()->Id() == "codegrid" && !app.ManualRound());
+		Key(app, kBack);
+		app.OnEvent(Event{ kDialog, "disconnect", 0, 0, "" });
+		for (int i = 0; i < 30 && app.CurrentView() != App::View::kResult; ++i) Tick(app, host, 100);
+		game.rank = -1;
+		game.target = {};
+		Key(app, kEnter);
+		Tick(app, host, 600);
 		// the radar, a moment later
 		Tick(app, host, 1200);
 		Save(host.screen, "36_scan_radar");

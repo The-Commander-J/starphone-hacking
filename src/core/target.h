@@ -72,6 +72,8 @@ namespace Hack
 
 	// the app opens only what a digipick could open: novice .. master
 	inline bool Hackable(int a_level) { return a_level >= kNovice && a_level <= kMaster; }
+	// as in the game: a digipick needs Security rank 1 for advanced locks, 2 for expert, 3 for master (rank -1: not known)
+	inline bool SkillAllows(int a_level, int a_rank) { return a_rank < 0 || a_level <= a_rank; }
 
 	// the game, as the app needs it (the plugin talks to CommonLibSF; the tests fake it)
 	class Game
@@ -86,6 +88,11 @@ namespace Hack
 		virtual bool GetAmbient(Ambient&) { return false; }
 		// digipicks in the player's inventory; -1 not known
 		virtual int Digipicks() { return -1; }
+		// the manual way set off the lock's alarm: people near it act as if they caught the player trespassing (they
+		// come, and those of a faction with a crime faction hand out a bounty, as in the game); returns how many, -1 failed
+		virtual int RaiseAlarm(uint32_t) { return -1; }
+		// the player's rank in the Security skill (0 none .. 4); -1 not known (then every lock is allowed)
+		virtual int SecurityRank() { return -1; }
 		// takes one digipick from the player; false with a reason
 		virtual bool TakeDigipick(std::string& a_why)
 		{

@@ -86,7 +86,7 @@ Meister). Mit `unlock` wieder öffnen, Digipicks mit `player.additem 0000000A 5`
 
 ## Grenzen (0.1.x)
 
-- Die Sicherheits-Fertigkeit wird noch nicht geprüft: Jede Stufe bis Meister ist hackbar, nur schwieriger.
+- Die Fertigkeit „Sicherheit“ wird über den Perk `Skill_Security` gelesen (sonst über den Namen); fehlt er, ist jede Stufe erlaubt. Der manuelle Weg ist immer offen.
 - Kein Einbruch, keine EP: Das Aufschließen über die App meldet keine Straftat und gibt keine Erfahrung.
 - Digipicks werden direkt im Spiel gezählt und mit der Spielfunktion RemoveItem abgezogen; eine App-Erlaubnis ist nicht nötig.
 - Alle Objektarten nutzen das Code-Raster. Je Art ein eigenes Minispiel ist vorbereitet (`MakeMiniGame` in

@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstring>
 #include <string>
+#include <vector>
 
 namespace GameSide
 {
@@ -676,6 +677,129 @@ namespace GameSide
 			return RE::BSContainer::ForEachResult::kContinue;
 		});
 		return count;
+	}
+
+	// ---- the alarm of the manual way: the people near the lock (up to kAlarmPeople within kAlarmRangeM) get the
+	// game's script function Actor.SendTrespassAlarm(player), Creation Kit wiki: they behave as if they caught the player
+	// trespassing ----
+
+	constexpr float kAlarmRangeM = 20.0f;
+	constexpr int   kAlarmPeople = 8;
+
+	struct AlarmCtx
+	{
+		StarfieldGame* self;
+		uint32_t       id;
+	};
+
+	int StarfieldGame::RaiseAlarm(uint32_t a_formId)
+	{
+		AlarmCtx  ctx{ this, a_formId };
+		const int r = Guarded([](void* a) -> int {
+			auto* c = static_cast<AlarmCtx*>(a);
+			return c->self->RaiseAlarmUnguarded(c->id);
+		}, &ctx);
+		if (r == -1000) {
+			REX::ERROR("alarm: crashed at \"{}\"", static_cast<const char*>(g_step));
+			return -1;
+		}
+		REX::INFO("alarm {:08X}: {} people alarmed", a_formId, r);
+		return r;
+	}
+
+	int StarfieldGame::RaiseAlarmUnguarded(uint32_t a_formId)
+	{
+		g_step = "alarm: player";
+		auto* player = RE::PlayerCharacter::GetSingleton();
+		auto* cell = player ? player->parentCell : nullptr;
+		if (!cell) return -1;
+		RefArray refs;
+		g_step = "alarm: cell references";
+		if (!CellReferences(cell, refs)) return -1;
+		auto*       lockRef = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_formId);
+		const auto  at = lockRef ? lockRef->GetPosition() : player->GetPosition();
+		const float unit = m_unitsPerMetre > 0 ? m_unitsPerMetre : 1.0f, range = kAlarmRangeM * unit;
+		// the nearest people
+		std::vector<std::pair<float, RE::Actor*>> near;
+		g_step = "alarm: people";
+		for (uint32_t i = 0; i < refs.size; ++i) {
+			auto* ref = refs.data[i];
+			if (!ref || ref == player || ref->GetFormType() != RE::FormType::kACHR || ref->IsDeleted()) continue;
+			auto* actor = static_cast<RE::Actor*>(ref);
+			if (actor->IsDead()) continue;
+			const auto  p = ref->GetPosition();
+			const float d = std::sqrt((p.x - at.x) * (p.x - at.x) + (p.y - at.y) * (p.y - at.y) + (p.z - at.z) * (p.z - at.z));
+			if (d <= range) near.emplace_back(d, actor);
+		}
+		std::sort(near.begin(), near.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+		if (near.size() > std::size_t(kAlarmPeople)) near.resize(std::size_t(kAlarmPeople));
+		g_step = "alarm: script";
+		auto* game = RE::GameVM::GetSingleton();
+		auto* vm = game ? game->GetVM() : nullptr;
+		if (!vm) return -1;
+		RE::BSScript::Variable criminal;
+		RE::BSScript::PackVariable(criminal, static_cast<const RE::Actor*>(player));
+		int sent = 0;
+		for (const auto& [d, actor] : near) {
+			RE::BSScript::Variable self;
+			RE::BSScript::PackVariable(self, static_cast<const RE::Actor*>(actor));
+			if (!self.is<RE::BSScript::Object>()) continue;
+			const auto                                                     object = RE::BSScript::get<RE::BSScript::Object>(self);
+			const RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
+			if (vm->DispatchMethodCall(object, "SendTrespassAlarm",
+					[criminal](RE::BSScrapArray<RE::BSScript::Variable>& a_args) {
+						a_args.resize(1);
+						a_args[0] = criminal;
+						return true;
+					},
+					none, 0))
+				++sent;
+		}
+		return sent;
+	}
+
+	// the Security skill: a perk (editor ID Skill_Security, else found by its name) whose rank the player holds
+	int StarfieldGame::SecurityRank()
+	{
+		const int r = Guarded([](void* a) -> int { return static_cast<StarfieldGame*>(a)->SecurityRankUnguarded(); }, this);
+		if (r == -1000) {
+			REX::ERROR("security rank: crashed at \"{}\"", static_cast<const char*>(g_step));
+			return -1;
+		}
+		if (r != m_lastRank) REX::INFO("security rank: {}", r);
+		m_lastRank = r;
+		return r;
+	}
+
+	int StarfieldGame::SecurityRankUnguarded()
+	{
+		g_step = "security: player";
+		auto* player = RE::PlayerCharacter::GetSingleton();
+		if (!player) return -1;
+		if (!m_securityTried) {
+			m_securityTried = true;
+			g_step = "security: editor id";
+			auto* perk = RE::TESForm::LookupByEditorID<RE::BGSPerk>("Skill_Security");
+			if (!perk && player->perks && player->perks->perkRanks) {
+				g_step = "security: by name";
+				for (const auto& pr : *player->perks->perkRanks) {
+					const char* name = pr.perk ? pr.perk->GetFullName() : nullptr;
+					if (name && (std::strcmp(name, "Security") == 0 || std::strcmp(name, "Sicherheit") == 0)) {
+						perk = pr.perk;
+						break;
+					}
+				}
+			}
+			m_securityPerk = perk;
+			REX::INFO("security perk: {}", perk ? std::format("{:08X}", perk->GetFormID()) : std::string("not found, every lock allowed"));
+		}
+		auto* perk = static_cast<RE::BGSPerk*>(m_securityPerk);
+		if (!perk) return -1;
+		g_step = "security: ranks";
+		if (!player->perks || !player->perks->perkRanks) return 0;
+		for (const auto& pr : *player->perks->perkRanks)
+			if (pr.perk == perk) return std::clamp(int(pr.currentRank), 0, 4);
+		return 0;
 	}
 
 	struct TakeCtx

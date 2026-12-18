@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -20,7 +21,7 @@
 namespace Hack
 {
 	inline constexpr const char* kAppId = "commanderj.hacking";
-	inline constexpr const char* kVersion = "0.8.6";
+	inline constexpr const char* kVersion = "0.8.7";
 	inline constexpr int         kAmbRowMs = 90;    // the scanner's waterfall: a row every ... ms
 	inline constexpr int         kScanMs = 400;     // the running search, every ... ms
 	inline constexpr int         kLockOnMs = 800;   // the lock-on animation
@@ -134,6 +135,8 @@ namespace Hack
 		int                       m_tickMs = 0;
 		bool                      m_intro = false;
 		int                       m_picks = -1;  // digipicks carried, -1 not known
+		int                       m_rank = -1;   // the player's Security rank, -1 not known
+		bool                      PickAllowed() const { return SkillAllows(m_target.level, m_rank); }
 		int                       m_button = 0;  // the target view's buttons: 0 start (digipick), 1 manual
 		bool                      m_won = false, m_unlocked = false, m_keptPick = false, m_tookPick = false;
 		std::string               m_unlockWhy;
@@ -153,6 +156,15 @@ namespace Hack
 		int64_t                   m_lastKeyAt = -100000;  // the last key in a game (short animations after it)
 		bool                      m_manual = false;  // the manual way (data stream): costs no digipick
 		int                       m_playLevel = 0;
+		struct AlarmState
+		{
+			float   level = 0;  // 0..1 when it was set
+			int64_t at = 0;
+		};
+		std::map<uint32_t, AlarmState> m_alarms;  // the manual way's alarm per lock (it drains over time)
+		bool                      m_alarmRaised = false;
+		int                       m_alarmPeople = 0;
+		float                     AlarmOf(uint32_t a_formId) const;
 		int                       m_optSel = -1;     // the options page: the chosen option, -1 while reading
 		float                     m_optScroll = 0;   // the options page: how far it is scrolled (design units)   // the level the running game plays at (the manual way: harder than the lock)
 
