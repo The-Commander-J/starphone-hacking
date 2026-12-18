@@ -103,27 +103,33 @@ namespace Hack
 		Effects                  fx;
 	};
 
-	// the options in the app's own look: one row per option, a switch (AN / AUS) or a choice (‹ value ›)
-	struct OptionRow
+	// the options as a scene release note (.nfo): a block logo, the release notes and the options at the end; the
+	// page scrolls inside the panel
+	struct NfoOption
 	{
 		std::string              label, sub;
-		std::vector<std::string> values;  // a switch: two values (on, off); a choice: its options
+		std::vector<std::string> values;
 		int                      value = 0;
-		bool                     isSwitch = false;
 	};
 
-	struct OptionsScene
+	struct NfoScene
 	{
 		HeadInfo               head;
-		std::string            panelTitle, panelRight, footer;
-		std::vector<OptionRow> rows;
-		int                    selected = 0;
-		std::string            live;
+		std::string            version;
+		std::vector<NfoOption> options;
+		int                    selected = -1;  // the chosen option, -1 none (reading)
+		float                  scroll = 0;     // design units from the top
 		Prompts                prompts;
 		Effects                fx;
 	};
 
-	Image DrawOptions(const OptionsScene& a_s, int a_w, int a_h);
+	// where the options sit on the page (design units from its top) and how far it scrolls
+	struct NfoMetrics
+	{
+		float viewH = 0, contentH = 0, optionsTop = 0, optionsBottom = 0, maxScroll = 0;
+	};
+	NfoMetrics MeasureNfo(const NfoScene& a_s);
+	Image      DrawNfo(const NfoScene& a_s, int a_w, int a_h);
 	Image DrawTarget(const TargetScene& a_s, int a_w, int a_h);
 	Image DrawMessage(const MessageScene& a_s, int a_w, int a_h);
 	Image DrawPlay(const PlayScene& a_s, int a_w, int a_h);

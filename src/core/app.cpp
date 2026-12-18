@@ -103,6 +103,10 @@ namespace Hack
 		}
 		std::snprintf(buf, sizeof(buf), "%s 0x%06X", German() ? "KNOTEN" : "NODE", unsigned(m_target.formId & 0xFFFFFF));
 		switch (m_view) {
+		case View::kSettings:
+			h.micro1 = T("SYSTEMKONFIGURATION \xC2\xB7 LOKAL", "SYSTEM CONFIGURATION \xC2\xB7 LOCAL");
+			h.micro2 = T("PROTOKOLL 7-A \xC2\xB7 BEREIT", "PROTOCOL 7-A \xC2\xB7 READY");
+			break;
 		case View::kOutro:
 			h.micro1 = m_won ? T("SICHERHEIT UMGANGEN · ", "SECURITY BYPASSED · ") + std::string(buf) : T("ALARM · GEGENMASSNAHME AKTIV", "ALERT · COUNTERMEASURE ACTIVE");
 			h.micro2 = m_won ? T("PROTOKOLL 7-A · FREIGABE", "PROTOCOL 7-A · RELEASE") : T("PROTOKOLL 7-A · VERBINDUNG VERLOREN", "PROTOCOL 7-A · LINK LOST");
@@ -137,44 +141,71 @@ namespace Hack
 	{
 		std::string v;
 		if (m_host.StoreGet(kGlobal, "fx", v)) m_set.effects = v != "0";
-		if (m_host.StoreGet(kGlobal, "time", v)) m_set.timeLimit = v != "0";
-		if (m_host.StoreGet(kGlobal, "picks", v)) m_set.digipicks = v != "0";
 		if (m_host.StoreGet(kGlobal, "lang", v)) m_set.language = std::clamp(std::atoi(v.c_str()), 0, 2);
 		if (m_host.StoreGet(kGlobal, "scan", v)) m_set.scanStyle = std::clamp(std::atoi(v.c_str()), 0, 3);
 	}
 
 	void App::SaveSettings()
 	{
-		const std::string fx = m_set.effects ? "1" : "0", tl = m_set.timeLimit ? "1" : "0", dp = m_set.digipicks ? "1" : "0",
-						  lang = std::to_string(m_set.language);
+		const std::string fx = m_set.effects ? "1" : "0", lang = std::to_string(m_set.language);
 		m_host.StoreSet(kGlobal, "fx", &fx);
-		m_host.StoreSet(kGlobal, "time", &tl);
-		m_host.StoreSet(kGlobal, "picks", &dp);
 		m_host.StoreSet(kGlobal, "lang", &lang);
 		const std::string scan = std::to_string(m_set.scanStyle);
 		m_host.StoreSet(kGlobal, "scan", &scan);
 	}
 
+	// the options: a release note (.nfo) on the app's canvas
 	void App::ShowSettings()
 	{
 		m_view = View::kSettings;
-		m_canvasPage = false;
-		Ticks();
-		std::string p = "{ \"id\": \"settings\", \"title\": " + Json(T("Override · Einstellungen", "Override · Settings")) +
-		                ", \"back\": \"settings-back\", \"blocks\": [";
-		p += "{ \"toggle\": " + Json(T("Effekte (Scanlines, Glitches)", "Effects (scanlines, glitches)")) + ", \"to\": \"fx:{on}\", \"on\": " +
-		     (m_set.effects ? "true" : "false") + ", \"sub\": " + Json(T("Aus: ruhiges Bild, weniger Last", "Off: a still picture, less load")) + " },";
-		p += "{ \"toggle\": " + Json(T("Zeitlimit", "Time limit")) + ", \"to\": \"time:{on}\", \"on\": " + (m_set.timeLimit ? "true" : "false") +
-		     ", \"sub\": " + Json(T("45 bis 75 Sekunden je nach Schloss", "45 to 75 seconds by lock level")) + " },";
-		p += "{ \"toggle\": " + Json(T("Digipicks verbrauchen", "Use digipicks")) + ", \"to\": \"picks:{on}\", \"on\": " +
-		     (m_set.digipicks ? "true" : "false") + ", \"sub\": " + Json(T("Ein Versuch kostet einen Digipick", "A try costs a digipick")) + " },";
-		p += "{ \"choice\": [" + Json(T("Automatisch", "Automatic")) + ", \"Deutsch\", \"English\"], \"to\": \"lang:{i}\", \"selected\": " +
-		     std::to_string(m_set.language) + ", \"label\": " + Json(T("Sprache", "Language")) + " },";
-		p += "{ \"choice\": [" + Json(T("Muster", "Patterns")) + ", " + Json(T("Frequenz", "Spectrum")) + ", " + Json(T("Wasserfall", "Waterfall")) + ", " +
-		     Json(T("Ringspektrum", "Ring spectrum")) + "], \"to\": \"scan:{i}\", \"selected\": " + std::to_string(m_set.scanStyle) +
-		     ", \"label\": " + Json(T("Scanner-Anzeige", "Scanner display")) + " },";
-		p += "{ \"note\": " + Json(std::string("Override ") + kVersion) + " } ] }";
-		m_host.SetPage(p);
+		m_optSel = -1;
+		m_optScroll = 0;
+		m_screenStart = m_host.Millis();
+		Show();
+	}
+
+	NfoScene App::Nfo() const
+	{
+		NfoScene s;
+		s.version = kVersion;
+		s.options = { { "EFFECTS", "scanlines & glitches", { "ON", "OFF" }, m_set.effects ? 0 : 1 },
+			{ "LANGUAGE", "follows the game", { "AUTO", "DEUTSCH", "ENGLISH" }, m_set.language },
+			{ "SCANNER", "model box", { "PATTERNS", "SPECTRUM", "WATERFALL", "RING" }, m_set.scanStyle } };
+		s.selected = m_optSel;
+		s.scroll = m_optScroll;
+		return s;
+	}
+
+	// ↓ scrolls the notes until the options are in view, then walks through them; ↑ goes back the same way
+	int App::OptionsKey(int a_key)
+	{
+		const NfoScene   s = Nfo();
+		const NfoMetrics m = MeasureNfo(s);
+		const int        n = int(s.options.size());
+		constexpr float  kStep = 42;
+		if (a_key == kBack) return Scan(), 1;
+		if (a_key == kDown) {
+			if (m_optSel >= 0 && m_optSel < n - 1) ++m_optSel;
+			else if (m_optSel >= 0) m_optScroll = m.maxScroll;  // past the last option: the end of the page
+			else if (m_optScroll + m.viewH >= m.optionsBottom || m_optScroll >= m.maxScroll) {
+				m_optSel = 0;
+				m_optScroll = std::max(m_optScroll, std::min(m.maxScroll, m.optionsBottom - m.viewH + 40));
+			} else m_optScroll = std::min(m.maxScroll, m_optScroll + kStep);
+		} else if (a_key == kUp) {
+			if (m_optSel > 0) --m_optSel;
+			else if (m_optSel == 0) m_optSel = -1;
+			else m_optScroll = std::max(0.0f, m_optScroll - kStep);
+		} else if ((a_key == kLeft || a_key == kRight || a_key == kEnter) && m_optSel >= 0) {
+			const int d = a_key == kLeft ? -1 : 1;
+			auto      wrap = [d](int v, int k) { return (v + d + k) % k; };
+			if (m_optSel == 0) m_set.effects = !m_set.effects;
+			else if (m_optSel == 1) m_set.language = wrap(m_set.language, 3);
+			else m_set.scanStyle = wrap(m_set.scanStyle, 4);
+			SaveSettings();
+		} else return 1;
+		m_host.Sound("move");
+		Redraw();
+		return 1;
 	}
 
 	// ---- digipicks (read and taken in the game itself: no app permission needed) ----
@@ -426,7 +457,7 @@ namespace Hack
 			// the summary only ends: back to the scan
 			if (a_key == kEnter || a_key == kBack) return Scan(), 1;
 			return 1;
-		case View::kSettings:
+		case View::kSettings: return OptionsKey(a_key);
 		default: return 0;
 		}
 	}
@@ -462,13 +493,10 @@ namespace Hack
 			return 0;
 		case kKeyEvent: return Key(ev.key);
 		case kLanguage:
-			if (m_view == View::kSettings) ShowSettings();
-			else if (m_shown) Redraw();
+			if (m_shown) Redraw();
 			return 0;
 		case kLink:
 			if (t.rfind("fx:", 0) == 0) m_set.effects = t == "fx:1";
-			else if (t.rfind("time:", 0) == 0) m_set.timeLimit = t == "time:1";
-			else if (t.rfind("picks:", 0) == 0) m_set.digipicks = t == "picks:1";
 			else if (t.rfind("lang:", 0) == 0) m_set.language = std::clamp(std::atoi(t.c_str() + 5), 0, 2);
 			else if (t.rfind("scan:", 0) == 0) m_set.scanStyle = std::clamp(std::atoi(t.c_str() + 5), 0, 3);
 			else if (t == "settings-back") {
@@ -476,7 +504,7 @@ namespace Hack
 				return 0;
 			}
 			SaveSettings();
-			ShowSettings();
+			if (m_view == View::kSettings) Redraw();
 			return 0;
 		case kDialog:
 			if (t == "disconnect" && ev.value == 0 && m_view == View::kPlay && m_mini) Finish(true);
@@ -502,7 +530,6 @@ namespace Hack
 
 	void App::Redraw()
 	{
-		if (m_view == View::kSettings) return;
 		int w = 0, h = 0;
 		m_host.CanvasSize(w, h);
 		w = std::clamp(w, 64, 2048);
@@ -646,6 +673,18 @@ namespace Hack
 				s.prompts = {};
 			}
 			draw = [s, w, h]() { return DrawPlay(s, w, h); };
+			break;
+		}
+		case View::kSettings: {
+			NfoScene s = Nfo();
+			s.head = head;
+			s.head.target = "Override \xC2\xB7 " + T("Optionen", "Options");
+			s.head.chip.clear();
+			s.fx = fx;
+			const std::string updown = "\xE2\x86\x91 \xE2\x86\x93", leftright = "\xE2\x86\x90 \xE2\x86\x92";
+			if (m_optSel >= 0) s.prompts = { { updown, T("Wählen", "Choose") }, { leftright, T("Ändern", "Change") }, { BackKey(), T("Zurück", "Back") } };
+			else s.prompts = { { updown, T("Blättern", "Scroll") }, { BackKey(), T("Zurück", "Back") } };
+			draw = [s, w, h]() { return DrawNfo(s, w, h); };
 			break;
 		}
 		case View::kResult: {

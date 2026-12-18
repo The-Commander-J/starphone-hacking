@@ -1,5 +1,11 @@
 StarPhone Hacking („Override“): Hacking-Minispiel für Schlösser, als App für StarPhone Pro Max.
 
+Neu in 0.8.6:
+- Neuer Optionsbildschirm im Stil einer Szene-Release-Note (.nfo): „OVERRIDE“ als schattiertes Blocklogo, „OVERLORD · i own the system“, Release Notes und darunter die Optionen; ↑ ↓ blättert und wählt, ← → (oder Enter) ändert, Rücktaste zurück
+- Auch „Einstellungen > App-Einstellungen“ öffnet diesen Bildschirm
+- Die Optionen „Zeitlimit“ und „Digipicks verbrauchen“ entfallen: Hacks laufen immer auf Zeit, ein Versuch kostet immer einen Digipick (der manuelle Weg weiterhin keinen)
+- Text in Festbreitenschrift (Consolas aus Windows, sonst Lucida Console / Courier New)
+
 Neu in 0.8.5:
 - Gesperrte Schlösser: Die drei allgemeinen Hinweiszeilen unter dem Grund entfallen
 

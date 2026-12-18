@@ -28,8 +28,8 @@ namespace Hack
 
 		std::mutex               g_fontLock;
 		bool                     g_fontsTried = false;
-		std::vector<std::string> g_extra;
-		Face                     g_latin, g_fallback, g_cjk, g_icons;
+		std::vector<std::string> g_extra, g_monoExtra;
+		Face                     g_latin, g_fallback, g_cjk, g_icons, g_mono;
 
 		void LoadFace(Face& a_face, const std::vector<std::string>& a_paths)
 		{
@@ -60,6 +60,9 @@ namespace Hack
 			LoadFace(g_fallback, fallback);
 			LoadFace(g_cjk, { "C:\\Windows\\Fonts\\msyh.ttc", "C:\\Windows\\Fonts\\simhei.ttf" });
 			LoadFace(g_icons, { "C:\\Windows\\Fonts\\SegoeIcons.ttf", "C:\\Windows\\Fonts\\segmdl2.ttf" });
+			std::vector<std::string> mono = g_monoExtra;
+			for (const char* p : { "C:\\Windows\\Fonts\\consola.ttf", "C:\\Windows\\Fonts\\lucon.ttf", "C:\\Windows\\Fonts\\cour.ttf" }) mono.push_back(p);
+			LoadFace(g_mono, mono);
 		}
 
 		// the face that has a code point, and its glyph index
@@ -106,6 +109,12 @@ namespace Hack
 	{
 		std::lock_guard lk(g_fontLock);
 		g_extra = a_paths;
+	}
+
+	void SetMonoFontSearch(const std::vector<std::string>& a_paths)
+	{
+		std::lock_guard lk(g_fontLock);
+		g_monoExtra = a_paths;
 	}
 
 	bool FontsLoaded()
@@ -261,6 +270,37 @@ namespace Hack
 			pen += float(adv) * scale;
 		}
 		return int(pen) - x;
+	}
+
+	void Canvas::MonoText(float x, int y, const std::string& s, float px, float cell, Rgb c, float alpha)
+	{
+		std::lock_guard lk(g_fontLock);
+		LoadFonts();
+		const float baseline = float(y) + Ascent(px);
+		float       cellX = x;
+		for (std::size_t i = 0; i < s.size(); cellX += cell) {
+			const uint32_t cp = NextCp(s, i);
+			if (cp == ' ') continue;
+			int         g = 0;
+			const Face* f = nullptr;
+			if (g_mono.ok && (g = stbtt_FindGlyphIndex(&g_mono.info, int(cp))) != 0) f = &g_mono;
+			else f = FaceFor(cp, g);
+			if (!f) continue;
+			const float scale = stbtt_ScaleForPixelHeight(&f->info, px);
+			int         adv = 0, lsb = 0;
+			stbtt_GetGlyphHMetrics(&f->info, g, &adv, &lsb);
+			const float    pen = cellX + (cell - float(adv) * scale) / 2;
+			int            bw = 0, bh = 0, bx = 0, by = 0;
+			const float    shift = pen - std::floor(pen);
+			unsigned char* bmp = stbtt_GetGlyphBitmapSubpixel(&f->info, scale, scale, shift, 0.0f, g, &bw, &bh, &bx, &by);
+			if (bmp) {
+				const int gx = int(std::floor(pen)) + bx, gy = int(std::lround(baseline)) + by;
+				for (int j = 0; j < bh; ++j)
+					for (int k = 0; k < bw; ++k)
+						if (const unsigned char v = bmp[j * bw + k]) Blend(gx + k, gy + j, c, alpha * float(v) / 255.0f);
+				stbtt_FreeBitmap(bmp, nullptr);
+			}
+		}
 	}
 
 	void Canvas::TextCentered(int cx, int y, const std::string& s, float px, Rgb c) { Text(cx - TextWidth(s, px) / 2, y, s, px, c); }

@@ -20,6 +20,9 @@ namespace Hack
 	// fonts are loaded once (thread-safe); text is skipped when none is found
 	// a_paths: more font files to try before the Windows fonts folder (the tests pass Linux fonts)
 	void SetFontSearch(const std::vector<std::string>& a_paths);
+	// a fixed-width font for the options page (Consolas, else Lucida Console / Courier New); without one, MonoText
+	// sets the normal font into the same cells. a_paths: font files to try first (the tests)
+	void SetMonoFontSearch(const std::vector<std::string>& a_paths);
 	bool FontsLoaded();
 
 	class Canvas
@@ -47,6 +50,8 @@ namespace Hack
 		// UTF-8 text at baseline-independent top a_y; returns the width drawn
 		int  Text(int x, int y, const std::string& a_utf8, float a_px, Rgb a_c, float a_alpha = 1.0f);
 		int  TextWidth(const std::string& a_utf8, float a_px) const;
+		// text on a grid: every code point centred in a cell a_cell wide, from x (the fixed-width font if there is one)
+		void MonoText(float x, int y, const std::string& a_utf8, float a_px, float a_cell, Rgb a_c, float a_alpha = 1.0f);
 		// the pen position before each byte of the text (size + 1 values; inside a code point: the position before it)
 		std::vector<float> Positions(const std::string& a_utf8, float a_px) const;
 		void TextCentered(int a_cx, int y, const std::string& a_utf8, float a_px, Rgb a_c);

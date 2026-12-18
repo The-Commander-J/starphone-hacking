@@ -75,8 +75,9 @@ Steckst du das Handy weg, pausiert der Hack.
 **Nicht hackbar** sind Schlösser, die einen Schlüssel brauchen, „unzugänglich“ sind oder von einem Terminal gesteuert
 werden. So bleiben Quests unberührt.
 
-**Einstellungen** (in der App über das Zahnrad oder unter *Einstellungen > App-Einstellungen*): Effekte (Scanlines, Glitches),
-Zeitlimit, Digipicks verbrauchen, Sprache.
+**Einstellungen** (in der App über das Zahnrad oder unter *Einstellungen > App-Einstellungen*): eine Seite im Stil
+einer .nfo-Datei; ↑ ↓ blättert bis zu den Optionen und wählt dann, ← → ändert. Optionen: Effekte (Scanlines, Glitches),
+Sprache, Scanner-Anzeige. Zeitlimit und Digipick-Verbrauch sind immer an.
 
 ## Schnell testen
 

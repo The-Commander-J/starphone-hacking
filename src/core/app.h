@@ -20,7 +20,7 @@
 namespace Hack
 {
 	inline constexpr const char* kAppId = "commanderj.hacking";
-	inline constexpr const char* kVersion = "0.8.5";
+	inline constexpr const char* kVersion = "0.8.6";
 	inline constexpr int         kAmbRowMs = 90;    // the scanner's waterfall: a row every ... ms
 	inline constexpr int         kScanMs = 400;     // the running search, every ... ms
 	inline constexpr int         kLockOnMs = 800;   // the lock-on animation
@@ -68,8 +68,8 @@ namespace Hack
 	{
 		bool effects = true;    // scanlines and glitches (redraws the picture several times a second)
 		int  scanStyle = 1;     // the model box while searching: 0 ghost models, 1 spectrum, 2 waterfall, 3 ring spectrum
-		bool timeLimit = true;
-		bool digipicks = true;  // a try costs a digipick (kept with the bonus)
+		bool timeLimit = true;  // always on (no longer an option)
+		bool digipicks = true;  // a try costs a digipick (kept with the bonus); always on
 		int  language = 0;      // 0 automatic, 1 German, 2 English
 	};
 
@@ -111,6 +111,8 @@ namespace Hack
 		void TakeDigipick();
 		void Show();
 		void ShowSettings();
+		NfoScene Nfo() const;
+		int  OptionsKey(int a_key);
 		void Ticks();
 		void Tick();
 		int  Key(int a_key);
@@ -150,7 +152,9 @@ namespace Hack
 		int                       m_misses = 0;
 		int64_t                   m_lastKeyAt = -100000;  // the last key in a game (short animations after it)
 		bool                      m_manual = false;  // the manual way (data stream): costs no digipick
-		int                       m_playLevel = 0;   // the level the running game plays at (the manual way: harder than the lock)
+		int                       m_playLevel = 0;
+		int                       m_optSel = -1;     // the options page: the chosen option, -1 while reading
+		float                     m_optScroll = 0;   // the options page: how far it is scrolled (design units)   // the level the running game plays at (the manual way: harder than the lock)
 
 		std::mutex                m_drawLock;
 		std::function<Image()>    m_nextDraw;

@@ -422,20 +422,20 @@ namespace
 		CHECK(app.CurrentView() == App::View::kTarget);
 		Save(host.screen, "9_no_picks");
 
-		// settings through the cog: effects off, English, no time limit
+		// settings through the cog: effects off, English
 		Key(app, kRight);
 		Key(app, kRight);
 		Tick(app, host, 160);
 		Save(host.screen, "9b_cog");
 		Key(app, kEnter);
 		CHECK(app.CurrentView() == App::View::kSettings);
-		CHECK(host.page.find("fx:{on}") != std::string::npos);
+		CHECK(host.page.find("mem:screen") != std::string::npos);
+		Save(host.screen, "9c_options");
 		app.OnEvent(Event{ kLink, "fx:0", 0, 0, "" });
 		app.OnEvent(Event{ kLink, "lang:2", 0, 0, "" });
-		app.OnEvent(Event{ kLink, "time:0", 0, 0, "" });
-		app.OnEvent(Event{ kLink, "picks:0", 0, 0, "" });
 		CHECK(!app.Options().effects && app.Options().language == 2);
 		CHECK(host.store[kGlobal]["fx"] == "0");
+		game.picks = 3;  // digipicks are always used now: some in the inventory to start
 		app.OnEvent(Event{ kLink, "settings-back", 0, 0, "" });
 		CHECK(app.CurrentView() == App::View::kTarget);
 		CHECK(host.timers["fx"] == 40);  // no effects: the scan and the turning model still run
@@ -451,8 +451,6 @@ namespace
 		app.OnEvent(Event{ kLink, "lang:1", 0, 0, "" });
 		app.OnEvent(Event{ kLink, "settings-back", 0, 0, "" });
 		game.target = { true, 0x000A0B0C, "Waffenkiste", Kind::kContainer, kMaster, 1.6f };
-		app.OnEvent(Event{ kLink, "picks:1", 0, 0, "" });
-		app.OnEvent(Event{ kLink, "settings-back", 0, 0, "" });
 		game.picks = 5;
 		Key(app, kEnter);
 		Tick(app, host, 1200);
@@ -614,34 +612,43 @@ namespace
 		CHECK(q.Over() && !q.Won());
 	}
 
-	// the options in the app's look (draft): pictures only
-	void TestOptionsDraft()
+	// the options: the .nfo page on the canvas
+	void TestOptions()
 	{
-		std::printf("options draft\n");
-		OptionsScene s;
-		s.head.micro1 = "SYSTEMKONFIGURATION · LOKAL";
-		s.head.micro2 = "PROTOKOLL 7-A · BEREIT";
-		s.head.target = "Override · Optionen";
-		s.panelTitle = "OPTIONEN";
-		s.panelRight = "OVERRIDE 0.8.5";
-		s.footer = "ÄNDERUNGEN GELTEN SOFORT · AUCH UNTER EINSTELLUNGEN > APP-EINSTELLUNGEN";
-		s.live = "KONFIGURATION";
-		s.rows = { { "Effekte", "Scanlines und Glitches · aus: ruhiges Bild, weniger Last", { "AN", "AUS" }, 0, true },
-			{ "Sprache", "Automatisch folgt der Sprache des Spiels", { "AUTOMATISCH", "DEUTSCH", "ENGLISH" }, 0, false },
-			{ "Scanner-Anzeige", "Was der Modellrahmen beim Suchen zeigt", { "MUSTER", "FREQUENZ", "WASSERFALL", "RINGSPEKTRUM" }, 1, false } };
-		s.prompts = { { "↑ ↓", "Wählen" }, { "← →", "Ändern" }, { "Rücktaste", "Zurück" } };
-		s.fx.tMs = 1200;
-		s.selected = 0;
-		Save(DrawOptions(s, 636, 566), "70_options_switch");
-		Save(DrawOptions(s, 1272, 1132), "70b_options_switch_2x");
-		s.selected = 2;
-		Save(DrawOptions(s, 636, 566), "71_options_choice");
-		Save(DrawOptions(s, 1272, 1132), "71b_options_choice_2x");
-		// empty: everything around, no options
-		s.rows.clear();
-		s.footer.clear();
-		Save(DrawOptions(s, 636, 566), "73_options_empty");
-		Save(DrawOptions(s, 1272, 1132), "73b_options_empty_2x");
+		std::printf("options\n");
+		FakeHost host;
+		FakeGame game;
+		App      app(host, game);
+		app.Start();
+		app.OnEvent(Event{ kOpen, "settings", 0, 0, "" });  // from the phone's app settings
+		CHECK(app.CurrentView() == App::View::kSettings);
+		CHECK(host.page.find("mem:screen") != std::string::npos);
+		Save(host.screen, "70_options_top");
+		Key(app, kDown);
+		Save(host.screen, "70b_options_scrolled");
+		for (int i = 0; i < 40; ++i) Key(app, kDown);  // to the end: the last option chosen
+		Save(host.screen, "71_options_scanner");
+		Key(app, kRight);
+		CHECK(app.Options().scanStyle == 2 && host.store[kGlobal]["scan"] == "2");
+		Key(app, kUp);
+		Key(app, kUp);
+		Save(host.screen, "72_options_effects");
+		Key(app, kRight);
+		CHECK(!app.Options().effects && host.store[kGlobal]["fx"] == "0");
+		Key(app, kEnter);
+		CHECK(app.Options().effects);
+		Key(app, kDown);
+		Key(app, kLeft);  // AUTO -> ENGLISH (it wraps)
+		CHECK(app.Options().language == 2);
+		Save(host.screen, "73_options_english");
+		Key(app, kRight);
+		CHECK(app.Options().language == 0);
+		host.w = 1272, host.h = 1132;
+		app.Redraw();
+		Save(host.screen, "74_options_2x");
+		host.w = 636, host.h = 566;
+		Key(app, kBack);
+		CHECK(app.CurrentView() == App::View::kNoTarget);
 	}
 
 	void TestGames()
@@ -1020,13 +1027,14 @@ int main(int argc, char** argv)
 	g_scratch = std::filesystem::path(argv[1]);
 	std::filesystem::create_directories(g_scratch);
 	if (argc > 2) SetFontSearch({ argv[2] });
+	if (argc > 3) SetMonoFontSearch({ argv[3] });
 	TestGrid();
 	TestApp();
 	TestEcho();
 	TestDump();
 	TestPipes();
 	TestGames();
-	TestOptionsDraft();
+	TestOptions();
 	TestStream();
 	TestStreamApp();
 	std::printf("%d of %d checks failed\n", g_failed, g_checks);

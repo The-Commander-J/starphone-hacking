@@ -1,4 +1,5 @@
 #include "core/draw.h"
+#include "core/nfo_logo.h"
 #include "core/wire.h"
 
 #include <algorithm>
@@ -233,55 +234,178 @@ namespace Hack
 		}
 	}
 
-	Image DrawOptions(const OptionsScene& s, int w, int h)
+	namespace
+	{
+		// the .nfo page: text on a grid of cells, lines of segments
+		constexpr float kNfoX = 25, kNfoY = 63, kNfoW = 586, kNfoH = 426;  // the panel's inside
+		constexpr float kCell = 6.4f, kLine = 14, kFont = 12.0f;           // one text cell, one line, the font
+		constexpr float kLogoCellW = 6, kLogoCellH = 10, kLogoTop = 10;
+		constexpr float kTextTop = kLogoTop + kLogoRows * kLogoCellH + 22;  // the first text line under the logo
+		constexpr int   kCols = int(kNfoW / kCell);
+
+		struct Seg
+		{
+			std::string text;
+			Rgb         col = kMainLight;
+			bool        box = false;  // a filled box behind it (the chosen value)
+			Rgb         boxCol = kEdge;
+		};
+		struct NLine
+		{
+			std::vector<Seg> segs;
+			bool             centred = false;
+			int              option = -1;  // the option this line shows
+		};
+
+		int Cps(const std::string& s)
+		{
+			int n = 0;
+			for (unsigned char ch : s) n += (ch & 0xC0) != 0x80;
+			return n;
+		}
+		std::string NfoSpaced(const std::string& s)
+		{
+			std::string o;
+			for (std::size_t i = 0; i < s.size(); ++i) {
+				if (i) o += ' ';
+				o += s[i];
+			}
+			return o;
+		}
+		std::string Dots(const std::string& a, const std::string& b, int w) { return a + std::string(std::size_t(std::max(2, w - Cps(a) - Cps(b))), '.') + b; }
+
+		std::vector<NLine> NfoLines(const NfoScene& s)
+		{
+			std::vector<NLine> L;
+			auto line = [&](std::vector<Seg> a_segs, bool a_centred = false) { L.push_back({ std::move(a_segs), a_centred, -1 }); };
+			auto empty = [&]() { L.push_back({}); };
+			const std::string rule = "  " + std::string(79, '-');
+			line({ { NfoSpaced("OVERLORD"), kHeadInk } }, true);
+			line({ { ".i own the system.", kHeadInk } }, true);
+			empty();
+			line({ { "proudly presents", kDim } }, true);
+			line({ { "Override " + s.version, kHeadInk } }, true);
+			line({ { "Universal Unlocking Tool", kHeadInk } }, true);
+			empty();
+			auto info = [&](const char* a, const char* b, const char* c, const char* d) {
+				line({ { "  " + Dots(a, b, 30) }, { " <-> ", kMicro }, { Dots(c, d, 36) } });
+			};
+			info("Doors \xC2\xB7 Lockers", "Targets", "Protection", "Digipick");
+			info("Novice-Master", "Levels", "Crack(s)", "4 MODES");
+			info("StarPhone Pro Max", "Platform", "Distribution", "SolNet");
+			empty();
+			line({ { "  " + NfoSpaced("RELEASE") + "   " + NfoSpaced("NOTES"), kHeadInk } });
+			line({ { rule, kMicro } });
+			empty();
+			for (const char* t : { "  Hack or get hacked! With Override, you've got the power to unlock any",
+					 "  terminal, container or door at your fingertips! Crack down the entire",
+					 "  system and take back what is rightfully yours... and anything else you",
+					 "  can find, if you must... With Override, no one is locking you out of", "  your freedom ever again!" })
+				line({ { t } });
+			empty();
+			line({ { "  Feeling like a pro? Try " }, { "MANUAL MODE", kGold }, { "! Rewrite any security code and" } });
+			line({ { "  keep your precious Digipicks! Just don't trigger the alarm or someone" } });
+			line({ { "  might be really pissed..." } });
+			empty();
+			line({ { "  " + NfoSpaced("OPTIONS"), kHeadInk } });
+			line({ { rule, kMicro } });
+			for (int i = 0; i < int(s.options.size()); ++i) {
+				const NfoOption& o = s.options[std::size_t(i)];
+				const bool       sel = i == s.selected;
+				NLine            l;
+				l.option = i;
+				l.segs.push_back({ sel ? "   > " : "     ", sel ? kWhite : kMainLight });
+				l.segs.push_back({ o.label, sel ? kWhite : kMainLight });
+				l.segs.push_back({ " (" + o.sub + ") ", sel ? Rgb{ 233, 213, 238 } : kDim });
+				l.segs.push_back({ std::string(std::size_t(std::max(2, 31 - Cps(o.label) - Cps(o.sub))), '.') + " ", sel ? Rgb{ 233, 213, 238 } : kMicro });
+				for (int k = 0; k < int(o.values.size()); ++k) {
+					const bool on = k == o.value;
+					if (on) l.segs.push_back({ "[" + o.values[std::size_t(k)] + "]", sel ? kMain : kWhite, true, sel ? kWhite : kEdge });
+					else l.segs.push_back({ " " + o.values[std::size_t(k)] + " ", sel ? Rgb{ 216, 184, 224 } : kMicro });
+					l.segs.push_back({ " " });
+				}
+				L.push_back(std::move(l));
+			}
+			empty();
+			line({ { rule, kMicro } });
+			line({ { "greetz to all digipick-less souls out there \xC2\xB7 no ICE was harmed", kMicro } }, true);
+			line({ { "[ " + s.version + " ]  -  OVERLORD  -  [ " + s.version + " ]", kMicro } }, true);
+			return L;
+		}
+
+		// one shade cell: full, or a dot pattern (light, medium, dense) like the block signs
+		void ShadeCell(Canvas& c, int x0, int y0, int w, int h, int a_level, Rgb a_col, int a_dot)
+		{
+			if (a_level >= 4) return c.Fill(x0, y0, w, h, a_col);
+			for (int y = 0; y < h; y += a_dot)
+				for (int x = 0; x < w; x += a_dot) {
+					const int  gx = (x0 + x) / a_dot, gy = (y0 + y) / a_dot;
+					const bool on = a_level == 3 ? !((gx & 1) && (gy & 1)) : a_level == 2 ? ((gx + gy) & 1) == 0 : ((gx & 1) == 0 && (gy & 1) == 0 && ((gx + gy) & 2) == 0);
+					if (on) c.Fill(x0 + x, y0 + y, std::min(a_dot, w - x), std::min(a_dot, h - y), a_col);
+				}
+		}
+	}
+
+	NfoMetrics MeasureNfo(const NfoScene& s)
+	{
+		const auto lines = NfoLines(s);
+		NfoMetrics m;
+		m.viewH = kNfoH;
+		m.contentH = kTextTop + float(lines.size()) * kLine + 12;
+		for (int i = 0; i < int(lines.size()); ++i)
+			if (lines[std::size_t(i)].option >= 0) {
+				const float y = kTextTop + float(i) * kLine;
+				if (m.optionsTop == 0) m.optionsTop = y;
+				m.optionsBottom = y + kLine;
+			}
+		m.maxScroll = std::max(0.0f, m.contentH - m.viewH);
+		return m;
+	}
+
+	Image DrawNfo(const NfoScene& s, int w, int h)
 	{
 		Layout L;
 		Canvas c = Begin(w, h, s.head, s.fx, L);
-		Draw::Panel(c, L, 24, 62, 588, 428, s.panelTitle, s.panelRight);
-		const float x = 40, rw = 556, rh = 54, gap = 6;
-		float       y = 100;
-		for (int i = 0; i < int(s.rows.size()); ++i, y += rh + gap) {
-			const OptionRow& r = s.rows[std::size_t(i)];
-			const bool       sel = i == s.selected;
-			Draw::Chamfer(c, L, x, y, rw, rh, 8, sel ? kSlotFill : kRowFill, sel ? kEdge : kEdgeDim);
-			c.Fill(L.X(x), L.Y(y), L.S(sel ? 5 : 3), L.S(rh), sel ? kMainLight : kEdgeDim);
-			// the number strip and the label
-			char num[8];
-			std::snprintf(num, sizeof(num), "%02d", i + 1);
-			Draw::Spaced(c, L, x + 16, y + 10, num, 8, 1.5f, sel ? kMainLight : kMicro);
-			Draw::Text(c, L, x + 42, y + 8, c.Fit(r.label, L.F(15), L.S(300)), 15, sel ? kHeadInk : kInk);
-			Draw::Text(c, L, x + 42, y + 30, c.Fit(r.sub, L.F(11), L.S(300)), 11, kDim);
-			const float xr = x + rw - 16;
-			if (r.isSwitch) {
-				// two segments: AN | AUS, the active one filled
-				const float sw = 54, sh = 24, sy = y + (rh - sh) / 2;
-				for (int k = 0; k < 2; ++k) {
-					const float sx = xr - (2 - k) * sw;
-					const bool  on = (k == 0) == (r.value == 0);
-					const Rgb   fill = on ? (k == 0 ? kMain : kUsed) : kPanelFill;
-					Draw::Chamfer(c, L, sx, sy, sw - 2, sh, 5, fill, on ? (sel ? kWhite : kEdge) : kEdgeDim);
-					const std::string& t = r.values[std::size_t(k)];
-					const float tw = Draw::SpacedWidth(c, L, t, 9, 1.5f);
-					Draw::Spaced(c, L, sx + (sw - 2 - tw) / 2, sy + 7, t, 9, 1.5f, on ? kWhite : kMicro);
+		Draw::Chamfer(c, L, 24, 62, 588, 428, 12, Rgb{ 13, 10, 21 }, kMain);
+		const NfoMetrics m = MeasureNfo(s);
+		const float      sc = std::clamp(s.scroll, 0.0f, m.maxScroll);
+		c.Clip(L.Y(kNfoY + 1), L.Y(kNfoY + kNfoH));
+		// the logo
+		const float ly = kNfoY + kLogoTop - sc, lx = kNfoX + (kNfoW - kLogoCols * kLogoCellW) / 2;
+		static const Rgb kShadeCol[4] = { kMain, Rgb{ 160, 80, 178 }, kMainLight, kHeadInk };
+		const int        dot = std::max(1, L.S(1));
+		if (ly + kLogoRows * kLogoCellH > kNfoY)
+			for (int r = 0; r < kLogoRows; ++r)
+				for (int q = 0; q < kLogoCols; ++q) {
+					const int lvl = kLogoShade[r][q] - '0';
+					if (lvl <= 0) continue;
+					const int x0 = L.X(lx + float(q) * kLogoCellW), x1 = L.X(lx + float(q + 1) * kLogoCellW);
+					const int y0 = L.Y(ly + float(r) * kLogoCellH), y1 = L.Y(ly + float(r + 1) * kLogoCellH);
+					ShadeCell(c, x0, y0, x1 - x0, y1 - y0, lvl, kShadeCol[kLogoColour[r][q] - '0'], dot);
 				}
-			} else {
-				// ‹ value ›, and under it one dot per option
-				const std::string& t = r.values[std::size_t(r.value)];
-				const float        tw = Draw::SpacedWidth(c, L, t, 10, 1.5f);
-				const float        boxW = 170, bx = xr - boxW, by = y + 9;
-				Draw::Chamfer(c, L, bx, by, boxW, 24, 5, sel ? kMain : kPanelFill, sel ? kWhite : kEdgeDim, sel ? 0.55f : 1.0f);
-				Draw::Text(c, L, bx + 8, by + 3, "‹", 14, sel ? kWhite : kMicro);
-				Draw::Right(c, L, xr - 8, by + 3, "›", 14, sel ? kWhite : kMicro);
-				Draw::Spaced(c, L, bx + (boxW - tw) / 2, by + 7, t, 10, 1.5f, sel ? kWhite : kMainLight);
-				const int   n = int(r.values.size());
-				const float dw = 14, dx = bx + (boxW - float(n) * dw) / 2;
-				for (int k = 0; k < n; ++k)
-					c.Fill(L.X(dx + float(k) * dw + 3), L.Y(by + 31), L.S(8), L.S(3), k == r.value ? kMainLight : kEdgeDim);
+		// the text
+		const auto lines = NfoLines(s);
+		for (int i = 0; i < int(lines.size()); ++i) {
+			const float y = kNfoY + kTextTop + float(i) * kLine - sc;
+			if (y + kLine < kNfoY || y > kNfoY + kNfoH) continue;
+			const NLine& l = lines[std::size_t(i)];
+			int          n = 0;
+			for (const auto& g : l.segs) n += Cps(g.text);
+			float x = l.centred ? kNfoX + (kNfoW - float(n) * kCell) / 2 : kNfoX + 4;
+			if (l.option == s.selected && l.option >= 0)
+				c.Fill(L.X(kNfoX + 4 + 2 * kCell), L.Y(y - 1), L.S(kNfoW - 30 - 2 * kCell), L.S(kLine), kMain);
+			for (const auto& g : l.segs) {
+				const int k = Cps(g.text);
+				if (g.box) c.Fill(L.X(x), L.Y(y - 1), L.S(float(k) * kCell), L.S(kLine), g.boxCol);
+				c.MonoText(float(L.X(x)), L.Y(y + 1), g.text, L.F(kFont), L.F(kCell), g.col);
+				x += float(k) * kCell;
 			}
 		}
-		Draw::Spaced(c, L, 44, 452, s.footer, 7.5f, 1, kMicro);
-		LiveMark(c, L, 44, 474, s.fx.tMs, s.live);
-		Draw::SignalBars(c, L, 600, 480, s.fx.tMs);
+		c.NoClip();
+		// the scroll bar
+		const float bh = 414, th = std::max(24.0f, bh * m.viewH / std::max(m.viewH, m.contentH));
+		c.Fill(L.X(600), L.Y(70), L.S(3), L.S(bh), Rgb{ 42, 22, 68 });
+		c.Fill(L.X(600), L.Y(70 + (bh - th) * (m.maxScroll > 0 ? sc / m.maxScroll : 0)), L.S(3), L.S(th), kMainLight);
 		return Finish(c, L, s.prompts, s.fx, false);
 	}
 
