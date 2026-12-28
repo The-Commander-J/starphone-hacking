@@ -177,7 +177,7 @@ namespace Hack
 		NfoScene s;
 		s.version = kVersion;
 		s.options = { { "EFFECTS", "scanlines & glitches", { "ON", "OFF" }, m_set.effects ? 0 : 1 },
-			{ "LANGUAGE", "follows the game", { "AUTO", "DEUTSCH", "ENGLISH" }, m_set.language },
+			{ "LANGUAGE", "follows the phone", { "AUTO", "DEUTSCH", "ENGLISH" }, m_set.language },
 			{ "SCANNER", "model box", { "PATTERNS", "SPECTRUM", "WATERFALL", "RING" }, m_set.scanStyle } };
 		s.selected = m_optSel;
 		s.scroll = m_optScroll;
@@ -423,6 +423,7 @@ namespace Hack
 				return;
 			}
 			Ticks();  // a game that moves by itself keeps the fast timer
+			if (m_mouse) Point();  // the stream moves under a cursor that stands still
 			const int sec = m_mini->TimeLeftMs() / 1000;
 			if (!m_set.effects && sec == m_lastSecond && !m_intro && !m_mini->Animating() && now - m_lastKeyAt > 700) return;  // still: only after a key
 			m_lastSecond = sec;
@@ -498,6 +499,76 @@ namespace Hack
 		}
 	}
 
+	// ---- mouse ----
+
+	PhoneMouse::Targets App::Targets() const
+	{
+		std::lock_guard lk(m_drawLock);
+		return m_targets;
+	}
+
+	Prompts App::Named(Prompts a_prompts) const
+	{
+		for (auto& [key, label] : a_prompts) key = PhoneMouse::PromptName(key, m_mouse, German());
+		return a_prompts;
+	}
+
+	void App::Point()
+	{
+		if (!m_shown) return;
+		const int at = Targets().At(m_mouseX, m_mouseY);
+		if (at == m_hover) return;
+		m_hover = at;
+		if (PointAt(at, false)) Redraw();
+	}
+
+	// As in the phone's own apps: the cursor passing over a button, an option or a part of a game selects it, a click takes it
+	// at once; a click on nothing does nothing.
+	bool App::PointAt(int a_id, bool a_click)
+	{
+		switch (m_view) {
+		case View::kTarget:
+			if (a_id < kTargetButton || a_id > kTargetButton + 2) return false;
+			m_button = a_id - kTargetButton;
+			return true;
+		case View::kNoTarget:
+		case View::kBlocked: return a_id == kTargetButton + 2;
+		case View::kPlay:
+			if (!m_mini || m_intro || a_id < kMiniTarget || a_id >= PhoneMouse::Targets::kEnter || !m_mini->PointAt(a_id, a_click, Clock())) return false;
+			m_lastKeyAt = m_host.Millis();
+			return true;
+		case View::kSettings: {
+			const int n = int(Nfo().options.size());
+			if (a_id >= kTargetOption && a_id < kTargetOption + n) {
+				m_optSel = a_id - kTargetOption, m_optPast = false;
+				return true;
+			}
+			if (a_id < kTargetValue || a_id >= kTargetValue + n * 10) return false;
+			m_optSel = (a_id - kTargetValue) / 10, m_optPast = false;
+			if (!a_click) return true;
+			const int v = (a_id - kTargetValue) % 10;
+			if (m_optSel == 0) m_set.effects = v == 1;
+			else if (m_optSel == 1) m_set.language = v;
+			else m_set.scanStyle = v;
+			SaveSettings();
+			m_host.Sound("move");
+			return false;
+		}
+		default: return false;
+		}
+	}
+
+	int App::Click(float a_x, float a_y)
+	{
+		using PM = PhoneMouse::Targets;
+		const int at = Targets().At(a_x, a_y);
+		if (at == PM::kBack) return m_host.PressBack(), 1;
+		if (at == PM::kLeft || at == PM::kRight) return Key(at == PM::kLeft ? Hack::kLeft : Hack::kRight), 1;
+		if (at == PM::kEnter || PointAt(at, true)) return Key(Hack::kEnter), 1;
+		Redraw();
+		return 1;
+	}
+
 	int App::OnEvent(const Event& ev)
 	{
 		const std::string& t = ev.target;
@@ -527,7 +598,17 @@ namespace Hack
 				Ticks();
 			}
 			return 0;
-		case kKeyEvent: return Key(ev.key);
+		case kKeyEvent: return ev.click ? Click(ev.x, ev.y) : Key(ev.key);
+		case kPointer:
+			m_mouseX = ev.x, m_mouseY = ev.y;
+			Point();
+			return 0;
+		case kMouse:
+			if (m_mouse != (ev.value != 0)) {
+				m_mouse = ev.value != 0;
+				if (m_shown) Redraw();
+			}
+			return 0;
 		case kLanguage:
 			if (m_shown) Redraw();
 			return 0;
@@ -556,6 +637,7 @@ namespace Hack
 
 	void App::Show()
 	{
+		m_hover = PhoneMouse::Targets::kNone;
 		if (!m_canvasPage) {
 			m_host.SetPage("{ \"id\": \"hack\", \"canvas\": \"mem:screen\", \"blocks\": [] }");
 			m_canvasPage = true;
@@ -613,7 +695,7 @@ namespace Hack
 			s.button = T("HACK STARTEN", "START HACK");
 			s.button2 = T("MANUELL", "MANUAL");
 			s.selected = m_button;
-			s.prompts = { { "← →", T("Auswahl", "Choose") }, { "Enter", m_button == 2 ? T("Optionen", "Options") : T("Starten", "Start") },
+			s.prompts = { { "←→", T("Auswahl", "Choose") }, { "Enter", m_button == 2 ? T("Optionen", "Options") : T("Starten", "Start") },
 				{ BackKey(), T("Zurück", "Back") } };
 			s.lockAge = int(m_host.Millis() - m_lockAt);
 			if (s.lockAge < kLockOnMs) s.panelRight = T("ZIEL ERFASST", "TARGET ACQUIRED");
@@ -629,6 +711,7 @@ namespace Hack
 				s.sizeText = dims;
 				if (de) std::replace(s.sizeText.begin(), s.sizeText.end(), '.', ',');
 			} else s.sizeText = T("MASSE UNBEKANNT", "SIZE UNKNOWN");
+			s.prompts = Named(s.prompts);
 			draw = [s, w, h]() { return DrawTarget(s, w, h); };
 			break;
 		}
@@ -687,6 +770,7 @@ namespace Hack
 			s.gear = s.gearSel = true;
 			s.lockAge = int(m_host.Millis() - m_lockAt);
 			s.live = T("LIVE-SCAN AKTIV", "LIVE SCAN ON");
+			s.prompts = Named(s.prompts);
 			draw = [s, w, h]() { return DrawMessage(s, w, h); };
 			break;
 		}
@@ -714,6 +798,7 @@ namespace Hack
 				                      T("SICHERHEITSSYSTEM HAT DIE VERBINDUNG GEKAPPT", "THE SECURITY SYSTEM CUT THE LINK");
 				s.prompts = {};
 			}
+			s.prompts = Named(s.prompts);
 			draw = [s, w, h]() { return DrawPlay(s, w, h); };
 			break;
 		}
@@ -723,9 +808,10 @@ namespace Hack
 			s.head.target = "Override \xC2\xB7 " + T("Optionen", "Options");
 			s.head.chip.clear();
 			s.fx = fx;
-			const std::string updown = "\xE2\x86\x91 \xE2\x86\x93", leftright = "\xE2\x86\x90 \xE2\x86\x92";
+			const std::string updown = "↑↓", leftright = "←→";
 			if (m_optSel >= 0) s.prompts = { { updown, T("Wählen", "Choose") }, { leftright, T("Ändern", "Change") }, { BackKey(), T("Zurück", "Back") } };
 			else s.prompts = { { updown, T("Blättern", "Scroll") }, { BackKey(), T("Zurück", "Back") } };
+			s.prompts = Named(s.prompts);
 			draw = [s, w, h]() { return DrawNfo(s, w, h); };
 			break;
 		}
@@ -765,6 +851,7 @@ namespace Hack
 				                            T("Alarm ausgelöst · niemand in der Nähe", "Alarm raised · nobody nearby");
 			s.sub = Upper(s.sub);
 			s.prompts = { { "Enter", T("Beenden", "Finish") } };
+			s.prompts = Named(s.prompts);
 			draw = [s, w, h]() { return DrawResult(s, w, h); };
 			break;
 		}
@@ -791,6 +878,8 @@ namespace Hack
 				}
 				const Image img = f();
 				m_host.SetImage("screen", &img);
+				std::lock_guard lk(m_drawLock);
+				m_targets = img.targets;
 			}
 		});
 	}

@@ -204,6 +204,8 @@ namespace Hack
 			}
 		}
 
+		void Target(Canvas& c, const Layout& L, int a_id, float x, float y, float w, float h) { c.Target(a_id, L.X(x), L.Y(y), L.S(w), L.S(h)); }
+
 		void PromptBar(Canvas& c, const Layout& L, const Prompts& a_prompts)
 		{
 			float pf = L.pf;
@@ -225,6 +227,9 @@ namespace Hack
 				const int kw = c.TextWidth(it->first, pf * 0.85f) + int(pf * 0.8f);
 				x -= kw + int(pf * 0.4f);
 				c.Frame(x, by, kw, boxH, 2, kInk);
+				const int whole = kw + int(pf * 0.4f) + c.TextWidth(it->second, pf);
+				if (it->first == "←") c.Target(PhoneMouse::Targets::kLeft, x, by, whole, boxH);
+				else PhoneMouse::AddPrompt(c.Targets(), it->first, x, by, kw, whole, boxH);
 				c.Text(x + int(pf * 0.4f), by + int(pf * 0.28f), it->first, pf * 0.85f, kInk);
 				x -= int(pf * 1.1f);
 			}

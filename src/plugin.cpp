@@ -10,6 +10,7 @@
 #include "StarPhoneAPI.h"
 #include "core/app.h"
 #include "core/util.h"
+#include "win/phonemouse.h"
 #include "game.h"
 
 #include <algorithm>
@@ -123,6 +124,8 @@ namespace
 		void Sound(const std::string& a_name) override { g_api->Sound(g_app, a_name.c_str()); }
 		void Vibrate(float a_strength, float a_seconds) override { g_api->Vibrate(g_app, a_strength, a_seconds); }
 
+		void PressBack() override { PhoneMouse::Back(); }
+
 		bool PreferGerman() override
 		{
 			if (HAS(LanguageCode)) {
@@ -201,6 +204,19 @@ namespace
 	GameSide::StarfieldGame* g_game = nullptr;
 	Hack::App*               g_hack = nullptr;
 
+	// whether the prompts name the mouse buttons or the keys (g_lock held)
+	void TellMouse()
+	{
+		static bool told = false;
+		const bool  mouse = PhoneMouse::Prompts();
+		if (mouse == told) return;
+		told = mouse;
+		Hack::Event ev;
+		ev.type = Hack::kMouse;
+		ev.value = mouse ? 1 : 0;
+		g_hack->OnEvent(ev);
+	}
+
 	int32_t OnEvent(void*, const StarPhoneEvent* a_ev)
 	{
 		if (!a_ev || !g_hack) return 0;
@@ -210,8 +226,30 @@ namespace
 		ev.key = a_ev->key;
 		ev.value = a_ev->value;
 		if (a_ev->size >= offsetof(StarPhoneEvent, text) + sizeof(const char*) && a_ev->text) ev.text = a_ev->text;
+		if (ev.type == Hack::kPhone && ev.value == 1) PhoneMouse::PhoneOut();
+		else if (ev.type == Hack::kOpen) PhoneMouse::Opened(kPhoneIni);
+		else if (ev.type == Hack::kClose) PhoneMouse::Closed();
+		else if (ev.type == Hack::kKeyEvent) {
+			const auto cause = PhoneMouse::KeyCause(ev.key == Hack::kEnter, ev.x, ev.y);
+			ev.mouse = cause != PhoneMouse::Cause::kKeys;
+			ev.click = cause == PhoneMouse::Cause::kClick;
+		}
 		std::lock_guard lk(g_lock);
+		TellMouse();
 		return g_hack->OnEvent(ev);
+	}
+
+	// once a frame, on the game thread: where the phone's cursor is on the page
+	void OnFrame()
+	{
+		PhoneMouse::Frame();
+		if (!g_api->IsShown(g_app)) return;
+		Hack::Event ev;
+		ev.type = Hack::kPointer;
+		const bool      moved = PhoneMouse::Moved(ev.x, ev.y);
+		std::lock_guard lk(g_lock);
+		TellMouse();
+		if (moved) g_hack->OnEvent(ev);
 	}
 
 	// a load ends a running hack: its world is gone
@@ -272,6 +310,8 @@ namespace
 
 		g_host = new PhoneHost();  // lives as long as the game
 		g_game = new GameSide::StarfieldGame();
+		PhoneMouse::Install([](const std::string& a) { REX::INFO("{}", a); });
+		if (const auto* tasks = SFSE::GetTaskInterface()) tasks->AddPermanentTask(OnFrame);
 		std::lock_guard lk(g_lock);
 		g_hack = new Hack::App(*g_host, *g_game);
 		g_hack->Start();

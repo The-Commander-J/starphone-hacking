@@ -360,6 +360,13 @@ namespace Hack
 		m_selCol = std::clamp(m_selCol + a_dCol, 0, 2);
 	}
 
+	bool DataStream::SetWindow(long a_row, int a_col)
+	{
+		if (m_phase != kStream || a_col < 0 || a_col > 2 || !CanChoose(a_row)) return false;
+		m_selRow = a_row, m_selCol = a_col;
+		return true;
+	}
+
 	DataStream::Grab DataStream::TakeCard()
 	{
 		if (m_phase != kStream) return kNothing;
@@ -458,6 +465,21 @@ namespace Hack
 		if (!m_popup) return;
 		const int n = int(m_slots[std::size_t(m_cursor)].opts.size());
 		m_popSel = ((m_popSel + a_d) % n + n) % n;
+	}
+
+	bool DataStream::SetCursor(int a_i)
+	{
+		if (m_phase != kRewrite || a_i < 0 || a_i > int(m_slots.size())) return false;
+		m_popup = false;
+		m_cursor = a_i;
+		return true;
+	}
+
+	bool DataStream::SetPopup(int a_i)
+	{
+		if (m_phase != kRewrite || !m_popup || a_i < 0 || a_i >= int(m_slots[std::size_t(m_cursor)].opts.size())) return false;
+		m_popSel = a_i;
+		return true;
 	}
 
 	int DataStream::Changed() const

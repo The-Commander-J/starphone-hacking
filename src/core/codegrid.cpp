@@ -157,6 +157,13 @@ namespace Hack
 		return false;
 	}
 
+	bool CodeGrid::MoveTo(int r, int c)
+	{
+		if (m_over || r < 0 || c < 0 || r >= m_size || c >= m_size || (m_rowMode ? r : c) != m_line || Used(r, c)) return false;
+		m_pos = m_rowMode ? c : r;
+		return true;
+	}
+
 	bool CodeGrid::Pick()
 	{
 		if (m_over) return false;

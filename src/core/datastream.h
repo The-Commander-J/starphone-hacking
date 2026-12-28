@@ -88,6 +88,8 @@ namespace Hack
 
 		// ---- stage 1 ----
 		void MoveWindow(int a_dRow, int a_dCol);
+		bool SetWindow(long a_row, int a_col);  // to a card; false: not one that can be chosen now
+		bool CanChoose(long a_row) const { return RowY(a_row) >= kTop && RowY(a_row) <= kBottom - kCardH * 0.5f; }
 		Grab TakeCard();
 		Card CardAt(long a_row, int a_col) const;
 		float RowY(long a_row) const { return kTop + 4 + float(a_row) * kPitch - Shown(); }
@@ -114,6 +116,8 @@ namespace Hack
 		void StepLine(int a_d);                   // to a slot in another line
 		bool Enter();                             // opens the choice, takes a word, or runs; false: not allowed
 		void PopupStep(int a_d);
+		bool SetCursor(int a_i);                  // to a slot or the run button (closes the choice)
+		bool SetPopup(int a_i);                   // to a word of the open choice
 		void ClosePopup() { m_popup = false; }
 		int  Changed() const;                     // words that differ from the original
 		int  Rights() const { return m_cfg.rights; }

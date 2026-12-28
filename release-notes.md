@@ -1,5 +1,10 @@
 StarPhone Hacking („Override“): Hacking-Minispiel für Schlösser, als App für StarPhone Pro Max.
 
+Neu in 0.9.0:
+- Maussteuerung wie im StarPhone: Der Zeiger wählt Knöpfe und Optionen, ein Klick nimmt sie; auch die Hinweise am unteren Rand lassen sich anklicken und nennen die Maustasten, solange die Maus benutzt wird
+- Alle vier Hacks mit der Maus: Code im Raster anklicken, Leitungsstück mit einem Klick drehen, Wort oder Klammerpaar im Speicher-Dump anklicken, Fragmente im Datenstrom abgreifen, Wörter im Programm ersetzen und den Probelauf starten
+- Die Hinweise am unteren Rand schreiben die Pfeile wie die anderen Apps
+
 Neu in 0.8.10:
 - Optionsseite: Die Optionen stehen jetzt direkt unter dem Kopf (vor den Release Notes), ↓ wählt sofort die erste Option
 - Neuer Abschnitt „USER MANUAL“ unter den Optionen (Digipick-Weg nach Fertigkeit, MANUAL MODE und der Watchdog-Alarm), danach die Release Notes wie bisher

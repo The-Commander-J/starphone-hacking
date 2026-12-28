@@ -65,6 +65,8 @@ namespace Hack
 	namespace Draw
 	{
 		void Background(Canvas& c, const Layout& L);
+		// something the mouse can point at (design units)
+		void Target(Canvas& c, const Layout& L, int a_id, float x, float y, float w, float h);
 		// a filled box with the top right and bottom left corners cut, framed (also along the cuts)
 		void Chamfer(Canvas& c, const Layout& L, float x, float y, float w, float h, float cut, Rgb a_fill, Rgb a_edge, float a_fillAlpha = 1.0f);
 		// a panel with a filled header bar (title left, small text right)

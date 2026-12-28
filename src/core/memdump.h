@@ -57,6 +57,7 @@ namespace Hack
 
 		void   MoveH(int a_dir);
 		void   MoveV(int a_dir);
+		bool   MoveTo(int a_line, int a_x);
 		Result Enter();
 		void   Elapse(int a_ms);
 		void   Stop();

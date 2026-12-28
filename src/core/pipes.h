@@ -37,6 +37,7 @@ namespace Hack
 		void Generate(const PipesConfig& a_cfg, uint64_t a_seed);
 
 		void Move(int a_dr, int a_dc);
+		bool MoveTo(int r, int c);
 		bool Turn();  // rotates the tile under the cursor; false when over
 		void Elapse(int a_ms);
 		void Stop();

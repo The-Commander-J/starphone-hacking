@@ -21,14 +21,16 @@
 namespace Hack
 {
 	inline constexpr const char* kAppId = "commanderj.hacking";
-	inline constexpr const char* kVersion = "0.8.10";
+	inline constexpr const char* kVersion = "0.9.0";
 	inline constexpr int         kAmbRowMs = 90;    // the scanner's waterfall: a row every ... ms
 	inline constexpr int         kScanMs = 400;     // the running search, every ... ms
 	inline constexpr int         kLockOnMs = 800;   // the lock-on animation
 	inline constexpr int         kTargetBuildMs = 1800;  // the target view builds up after the lock-on
 
 	// the phone's event numbers (StarPhoneAPI.h)
-	enum EventType { kOpen = 1, kClose = 2, kLink = 3, kKeyEvent = 4, kLanguage = 5, kPhone = 6, kText = 7, kDialog = 8, kTimer = 9, kFetch = 10, kAction = 11 };
+	enum EventType { kOpen = 1, kClose = 2, kLink = 3, kKeyEvent = 4, kLanguage = 5, kPhone = 6, kText = 7, kDialog = 8, kTimer = 9, kFetch = 10, kAction = 11,
+		kPointer = 100,  // ours: the mouse cursor is at x, y of the canvas
+		kMouse = 101 };  // ours: value 1 the mouse was used last, 0 the keys: the prompts name what is in use
 	enum Scope { kGlobal = 0, kCharacter = 1 };
 
 	struct Event
@@ -38,6 +40,9 @@ namespace Hack
 		int         key = 0;
 		int         value = 0;
 		std::string text;
+		bool        mouse = false;  // kKeyEvent: from the mouse
+		bool        click = false;  // kKeyEvent, Enter: the left mouse button at x, y
+		float       x = 0, y = 0;
 	};
 
 	using Job = std::function<std::function<void()>()>;
@@ -55,6 +60,7 @@ namespace Hack
 			   const std::string& a_button1) = 0;
 		virtual void    Sound(const std::string& a_name) = 0;
 		virtual void    Vibrate(float a_strength, float a_seconds) = 0;
+		virtual void PressBack() {}  // as if the right mouse button was pressed: the phone sends Back (or leaves the app)
 		virtual bool    PreferGerman() = 0;
 		virtual int64_t Millis() = 0;  // a steady clock in milliseconds
 		virtual void    Post(Job a_job) = 0;
@@ -94,6 +100,7 @@ namespace Hack
 		bool              ManualRound() const { return m_manual; }
 		int               Digipicks() const { return m_picks; }
 		void              Redraw();
+		PhoneMouse::Targets Targets() const;  // of the picture drawn last
 
 	private:
 		bool        German() const;
@@ -117,6 +124,10 @@ namespace Hack
 		void Ticks();
 		void Tick();
 		int  Key(int a_key);
+		int  Click(float a_x, float a_y);
+		void Point();                          // chooses what is under the mouse cursor
+		bool PointAt(int a_id, bool a_click);  // true: chosen, a click goes on with Enter
+		Prompts Named(Prompts a_prompts) const;
 		void LoadSettings();
 		void SaveSettings();
 		void FetchPicks();
@@ -169,7 +180,12 @@ namespace Hack
 		bool                      m_optPast = false; // the options page: read on past the options
 		float                     m_optScroll = 0;   // the options page: how far it is scrolled (design units)   // the level the running game plays at (the manual way: harder than the lock)
 
-		std::mutex                m_drawLock;
+		bool                      m_mouse = false;    // the prompts name the mouse buttons
+		float                     m_mouseX = -1, m_mouseY = -1;
+		int                       m_hover = PhoneMouse::Targets::kNone;
+
+		mutable std::mutex        m_drawLock;
+		PhoneMouse::Targets       m_targets;  // of the picture shown (m_drawLock)
 		std::function<Image()>    m_nextDraw;
 		bool                      m_drawQueued = false;
 	};

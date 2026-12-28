@@ -49,6 +49,8 @@ namespace Hack
 
 		// moves the selection along the active line to the next free cell (-1 / +1); false if there is none
 		bool Move(int a_dir);
+		// selects a cell of the active line; false if it is not on it or used
+		bool MoveTo(int r, int c);
 		// takes the selected code; false if the game is over or the cell is used
 		bool Pick();
 

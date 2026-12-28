@@ -100,6 +100,7 @@ namespace Hack
 				for (int col = 0; col < size; ++col) {
 					const float x = gx + cell * float(col), y = gy + cell * float(r);
 					const bool  sel = !g.Over() && r == cur.r && col == cur.c;
+					if (!g.Over() && (g.RowMode() ? r : col) == g.Line() && !g.Used(r, col)) Draw::Target(c, L, kMiniTarget + r * size + col, x, y, cell, cell);
 					if (sel) {
 						const bool blink = (tMs / 500) % 2 == 0;
 						Draw::Chamfer(c, L, x + 3, y + 3, cell - 6, cell - 6, 7, kMain, blink ? kWhite : kMainLight);
@@ -165,6 +166,12 @@ namespace Hack
 			}
 		}
 
+		bool PointAt(int a_id, bool, int) override
+		{
+			const int i = a_id - kMiniTarget;
+			return i >= 0 && m_grid.MoveTo(i / m_grid.Size(), i % m_grid.Size());
+		}
+
 		void Elapse(int a_ms) override { m_grid.Elapse(a_ms); }
 		bool Over() const override { return m_grid.Over(); }
 		bool Won() const override { return m_grid.Won(); }
@@ -188,7 +195,7 @@ namespace Hack
 
 		Prompts Keys(bool a_de, const std::string& a_backKey) const override
 		{
-			return { { m_grid.RowMode() ? "← →" : "↑ ↓", "Code" }, { "Enter", a_de ? "Übernehmen" : "Take" }, { a_backKey, a_de ? "Trennen" : "Disconnect" } };
+			return { { m_grid.RowMode() ? "←→" : "↑↓", "Code" }, { "Enter", a_de ? "Übernehmen" : "Take" }, { a_backKey, a_de ? "Trennen" : "Disconnect" } };
 		}
 
 		std::vector<int> WinningKeys() const override

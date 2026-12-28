@@ -95,7 +95,7 @@ namespace Hack
 
 			// ---- the grid ----
 			Draw::Panel(c, L, 24, 132, 588, 358, de ? "LEITUNGSNETZ" : "CONDUIT GRID",
-				std::to_string(p.Cols()) + "×" + std::to_string(p.Rows()) + (de ? " · DREHEN MIT ENTER" : " · ENTER TURNS"));
+				std::to_string(p.Cols()) + "×" + std::to_string(p.Rows()) + (de ? " · KACHELN DREHEN" : " · TURN THE TILES"));
 			const int   R = p.Rows(), C = p.Cols();
 			const bool  below = p.Sinks().size() > 1;
 			const float T = std::min(470.0f / (float(C) + 2.4f), 316.0f / (float(R) + (below ? 1.0f : 0.2f)));
@@ -136,6 +136,7 @@ namespace Hack
 				for (int col = 0; col < C; ++col) {
 					const float x = gx + T * float(col), y = gy + T * float(r);
 					const bool  cur = !p.Over() && r == p.CursorR() && col == p.CursorC();
+					if (!p.Over()) Draw::Target(c, L, kMiniTarget + r * C + col, x, y, T, T);
 					const int   dist = power[std::size_t(r * C + col)];
 					const float fill = filled(dist);
 					const bool  on = fill > 0;
@@ -301,6 +302,12 @@ namespace Hack
 			}
 		}
 
+		bool PointAt(int a_id, bool, int) override
+		{
+			const int i = a_id - kMiniTarget;
+			return i >= 0 && m_pipes.MoveTo(i / m_pipes.Cols(), i % m_pipes.Cols());
+		}
+
 		void Elapse(int a_ms) override { m_pipes.Elapse(a_ms); }
 		bool Over() const override { return m_pipes.Over(); }
 		bool Won() const override { return m_pipes.Won(); }
@@ -329,7 +336,7 @@ namespace Hack
 
 		Prompts Keys(bool a_de, const std::string& a_backKey) const override
 		{
-			return { { "← → ↑ ↓", a_de ? "Feld" : "Tile" }, { "Enter", a_de ? "Drehen" : "Turn" }, { a_backKey, a_de ? "Trennen" : "Disconnect" } };
+			return { { "↑↓←→", a_de ? "Feld" : "Tile" }, { "Enter", a_de ? "Drehen" : "Turn" }, { a_backKey, a_de ? "Trennen" : "Disconnect" } };
 		}
 
 		std::vector<int> WinningKeys() const override

@@ -134,6 +134,7 @@ namespace Hack
 				}
 				for (int x = 0; x < MemDump::kWidth; ++x) {
 					char        ch = d.At(line, x);
+					if (!d.Over()) Draw::Target(c, L, kMiniTarget + line * MemDump::kWidth + x, x0 + charsX + cell * float(x), y, cell, rowH);
 					const int   w = d.WordAt(line, x);
 					const bool  inSel = curLine && x >= sel.x0 && x <= sel.x1;
 					Rgb         col2 = kNoise;
@@ -239,6 +240,16 @@ namespace Hack
 			}
 		}
 
+		bool PointAt(int a_id, bool, int a_nowMs) override
+		{
+			const int  i = a_id - kMiniTarget;
+			const auto was = m_dump.Selection();
+			if (i < 0 || !m_dump.MoveTo(i / MemDump::kWidth, i % MemDump::kWidth)) return false;
+			const auto now = m_dump.Selection();
+			if (now.line != was.line || now.x0 != was.x0) m_selAt = a_nowMs;  // the input line types it in
+			return true;
+		}
+
 		void Elapse(int a_ms) override { m_dump.Elapse(a_ms); }
 		bool Over() const override { return m_dump.Over(); }
 		bool Won() const override { return m_dump.Won(); }
@@ -279,7 +290,7 @@ namespace Hack
 
 		Prompts Keys(bool a_de, const std::string& a_backKey) const override
 		{
-			return { { "← → ↑ ↓", a_de ? "Wählen" : "Select" }, { "Enter", a_de ? "Eingeben" : "Enter" }, { a_backKey, a_de ? "Trennen" : "Disconnect" } };
+			return { { "↑↓←→", a_de ? "Wählen" : "Select" }, { "Enter", a_de ? "Eingeben" : "Enter" }, { a_backKey, a_de ? "Trennen" : "Disconnect" } };
 		}
 
 		std::vector<int> WinningKeys() const override

@@ -51,6 +51,7 @@ namespace Hack
 		{
 			if (a_in <= 0) return;
 			const float x = 560, y = 428, w = 36, h = 36, cx = x + w / 2, cy = y + h / 2;
+			Draw::Target(c, L, kTargetButton + 2, x, y, w, h);
 			Draw::Chamfer(c, L, x, y, w, h, 8, a_sel ? kMain : kSlotFill, a_sel ? kWhite : kEdge, a_in);
 			const Rgb col = a_sel ? kWhite : kMainLight;
 			for (int i = 0; i < 8; ++i) {  // the teeth
@@ -250,6 +251,7 @@ namespace Hack
 			Rgb         col = kMainLight;
 			bool        box = false;  // a filled box behind it (the chosen value)
 			Rgb         boxCol = kEdge;
+			int         value = -1;  // the option's value it shows
 		};
 		struct NLine
 		{
@@ -308,8 +310,8 @@ namespace Hack
 				l.segs.push_back({ std::string(std::size_t(std::max(2, 31 - Cps(o.label) - Cps(o.sub))), '.') + " ", sel ? Rgb{ 233, 213, 238 } : kMicro });
 				for (int k = 0; k < int(o.values.size()); ++k) {
 					const bool on = k == o.value;
-					if (on) l.segs.push_back({ "[" + o.values[std::size_t(k)] + "]", sel ? kMain : kWhite, true, sel ? kWhite : kEdge });
-					else l.segs.push_back({ " " + o.values[std::size_t(k)] + " ", sel ? Rgb{ 216, 184, 224 } : kMicro });
+					if (on) l.segs.push_back({ "[" + o.values[std::size_t(k)] + "]", sel ? kMain : kWhite, true, sel ? kWhite : kEdge, k });
+					else l.segs.push_back({ " " + o.values[std::size_t(k)] + " ", sel ? Rgb{ 216, 184, 224 } : kMicro, false, kEdge, k });
 					l.segs.push_back({ " " });
 				}
 				L.push_back(std::move(l));
@@ -406,8 +408,11 @@ namespace Hack
 			float x = l.centred ? kNfoX + (kNfoW - float(n) * kCell) / 2 : kNfoX + 4;
 			if (l.option == s.selected && l.option >= 0)
 				c.Fill(L.X(kNfoX + 4 + 2 * kCell), L.Y(y - 1), L.S(kNfoW - 30 - 2 * kCell), L.S(kLine), kMain);
+			const bool whole = y >= kNfoY && y + kLine <= kNfoY + kNfoH;  // the mouse only gets lines in full view
+			if (l.option >= 0 && whole) Draw::Target(c, L, kTargetOption + l.option, kNfoX + 4 + 2 * kCell, y - 1, kNfoW - 30 - 2 * kCell, kLine);
 			for (const auto& g : l.segs) {
 				const int k = Cps(g.text);
+				if (g.value >= 0 && whole) Draw::Target(c, L, kTargetValue + l.option * 10 + g.value, x, y - 1, float(k) * kCell, kLine);
 				if (g.box) c.Fill(L.X(x), L.Y(y - 1), L.S(float(k) * kCell), L.S(kLine), g.boxCol);
 				c.MonoText(float(L.X(x)), L.Y(y + 1), g.text, L.F(kFont), L.F(kCell), g.col);
 				x += float(k) * kCell;
@@ -516,6 +521,7 @@ namespace Hack
 			const bool  sel = s.selected == b;
 			const bool  off = b == 0 && s.buttonOff;
 			const float bw = Draw::SpacedWidth(c, L, txt, 12, 1.5f) + 32;
+			Draw::Target(c, L, kTargetButton + b, bx, 428, bw, 36);
 			const float x = bx - 24 * (1.0f - ease);
 			Draw::Chamfer(c, L, x, 428, bw, 36, 8, sel ? kMain : kSlotFill, sel ? kWhite : kEdge, ease);
 			Draw::Spaced(c, L, x + 16, 438, Decode(txt, Ramp(a, 1250 + b * 130, 260), a, 6 + b), 12, 1.5f, off ? kDim : (sel ? kWhite : kMainLight), ease);

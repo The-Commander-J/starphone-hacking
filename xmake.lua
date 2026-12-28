@@ -3,7 +3,7 @@
 includes("lib/commonlibsf")
 
 set_project("StarPhoneHacking")
-set_version("0.8.10")
+set_version("0.9.0")
 set_languages("c++23")
 set_warnings("allextra")
 
@@ -22,7 +22,7 @@ target("StarPhoneHacking")
         author = "The-Commander-J",
         description = "Hacking mini game for locks, an app for StarPhone Pro Max"
     })
-    add_files("src/plugin.cpp", "src/game.cpp", core_files)
+    add_files("src/plugin.cpp", "src/game.cpp", "src/win/phonemouse.cpp", core_files)
     add_includedirs("src", "include")
     add_packages("stb", "nlohmann_json")
     add_cxflags("/utf-8")
@@ -35,4 +35,20 @@ target("HackTest")
     add_files("test/hack_test.cpp", core_files)
     add_includedirs("src")
     add_packages("stb", "nlohmann_json")
+    add_cxflags("/utf-8")
+
+-- MouseTest: src/win/phonemouse.cpp with real raw input against a stand-in for PhoneTest.dll
+target("PhoneTest")
+    set_kind("shared")
+    set_default(false)
+    add_files("test/fakephone.cpp")
+    add_syslinks("user32")
+
+target("MouseTest")
+    set_kind("binary")
+    set_default(false)
+    add_deps("PhoneTest", { inherit = false })
+    add_files("test/mouse_test.cpp", "src/win/phonemouse.cpp")
+    add_includedirs("src")
+    add_syslinks("user32")
     add_cxflags("/utf-8")

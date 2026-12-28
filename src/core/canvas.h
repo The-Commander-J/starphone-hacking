@@ -37,6 +37,10 @@ namespace Hack
 		Image&       Mut() { return m_img; }  // for effects that move pixels (glitch slices)
 		void         Dot(int x, int y, Rgb a_c, float a_alpha = 1.0f) { Blend(x, y, a_c, a_alpha); }
 
+		// what the mouse can point at (canvas pixels)
+		void                 Target(int a_id, int x, int y, int w, int h) { m_img.targets.Add(a_id, x, y, w, h); }
+		PhoneMouse::Targets& Targets() { return m_img.targets; }
+
 		// later drawing only touches rows a_y0 .. a_y1 - 1
 		void Clip(int a_y0, int a_y1);
 		void NoClip();

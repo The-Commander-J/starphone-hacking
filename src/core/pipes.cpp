@@ -195,6 +195,13 @@ namespace Hack
 		m_c = (m_c + a_dc + m_cfg.cols) % m_cfg.cols;
 	}
 
+	bool Pipes::MoveTo(int r, int c)
+	{
+		if (m_over || r < 0 || c < 0 || r >= m_cfg.rows || c >= m_cfg.cols) return false;
+		m_r = r, m_c = c;
+		return true;
+	}
+
 	bool Pipes::Turn()
 	{
 		if (m_over) return false;

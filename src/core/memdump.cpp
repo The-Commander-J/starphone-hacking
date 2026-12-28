@@ -220,6 +220,15 @@ namespace Hack
 		if (w >= 0) m_x = m_words[std::size_t(w)].x;
 	}
 
+	bool MemDump::MoveTo(int a_line, int a_x)
+	{
+		if (m_over || a_line < 0 || a_line >= kLines || a_x < 0 || a_x >= kWidth) return false;
+		m_line = a_line, m_x = a_x;
+		const int w = WordAt(m_line, m_x);
+		if (w >= 0) m_x = m_words[std::size_t(w)].x;
+		return true;
+	}
+
 	MemDump::Result MemDump::Enter()
 	{
 		if (m_over) return Result::kNone;

@@ -11,6 +11,14 @@
 
 namespace Hack
 {
+	// the mouse targets of the app's own pages (the prompts and the games have theirs)
+	enum MouseTarget
+	{
+		kTargetButton = 400,  // + 0 start, 1 manual, 2 the cog
+		kTargetOption = 500,  // + option
+		kTargetValue = 600,   // + option * 10 + value
+	};
+
 	struct HeadInfo
 	{
 		std::string micro1, micro2, target, chip;

@@ -172,6 +172,9 @@ namespace Hack
 		// the layout under the strip: the alarm band, then the stream or program panel
 		constexpr float kBandY = 129, kBandH = 32, kPanelY = 166, kPanelH = 324, kCardY = 198, kCardStep = 86, kProgH = 80;
 
+		// the mouse targets: the cards of the stream (row * 3 + column), the words, the run button, the words of the choice
+		constexpr int kWordTarget = kMiniTarget, kRunTarget = kMiniTarget + 100, kOptTarget = kMiniTarget + 200, kCardTarget = kMiniTarget + 1000;
+
 		// ---------------- stage 1 ----------------
 		void PaintStream(Canvas& c, const Layout& L, int tMs, const DataStream& d, bool de, float a_fade)
 		{
@@ -227,6 +230,8 @@ namespace Hack
 					k.name = card.ice ? (de ? "SPERRE" : "BARRIER") : "0x" + std::to_string(1000 + int((uint32_t(r * 7919 + col * 131) * 2654435761u >> 8) % 9000));
 					k.chosen = a_fade <= 0 && col == d.SelCol() && r == d.SelRow();
 					k.dim = card.taken;
+					if (a_fade <= 0 && d.Stage() == DS::kStream && d.CanChoose(r))
+						Draw::Target(c, L, kCardTarget + int(r) * 3 + col, k.x, y, k.w, std::min(k.h, DS::kBottom - y));
 					FragCard(c, L, k, d.CardLines(card), tMs, int(r * 3 + col));
 					// a grab: green for a hit, red for ICE or a wrong one
 					if (r == d.LastGrabRow() && col == d.LastGrabCol() && d.LastGrabAge() < 400) {
@@ -323,6 +328,7 @@ namespace Hack
 				const bool  cur = d.Stage() == DataStream::kRewrite && d.Cursor() == si;
 				const bool  changed = sl.cur != sl.orig;
 				const float ww = Draw::TextW(c, L, word, fs);
+				if (d.Stage() == DataStream::kRewrite) Draw::Target(c, L, kWordTarget + si, cx - 5, ly - 2, ww + 10, 18);
 				if (cur) {
 					const float pulse = 0.45f + 0.15f * std::sin(float(tMs) / 160.0f);
 					Draw::Chamfer(c, L, cx - 3, ly - 2, ww + 6, fs + 6, 3, kMain, kWhite, pulse);
@@ -380,6 +386,7 @@ namespace Hack
 			// the run button and a line of help or the outcome
 			const bool onRun = d.Stage() == DataStream::kRewrite && d.Cursor() == int(d.Slots().size());
 			Draw::Chamfer(c, L, 470, 456, 132, 24, 6, onRun ? kMain : kSlotFill, onRun ? kWhite : kEdge);
+			if (d.Stage() == DataStream::kRewrite) Draw::Target(c, L, kRunTarget, 470, 456, 132, 24);
 			Draw::Spaced(c, L, 484, 463, de ? "▶ PROBELAUF" : "▶ TEST RUN", 8, 1.2f, onRun ? kWhite : kMainLight);
 			std::string msg;
 			Rgb         col = kDim;
@@ -408,10 +415,12 @@ namespace Hack
 				const float ph = 26 + float(sl.opts.size()) * 22;
 				const float px = std::min(pop.x + pop.w + 14, 600.0f - 150), py = std::clamp(pop.y - 22, kPanelY + 8, 486.0f - ph);
 				Draw::Chamfer(c, L, px, py, 150, ph, 6, kPanelFill, kEdge, 0.98f);
+				Draw::Target(c, L, PhoneMouse::Targets::kIdle, px, py, 150, ph);
 				Draw::Spaced(c, L, px + 10, py + 7, de ? "ERSETZEN DURCH" : "REPLACE WITH", 6.5f, 0.8f, kMicro);
 				for (std::size_t i = 0; i < sl.opts.size(); ++i) {
 					const float oy = py + 22 + float(i) * 22;
 					const bool  sel = int(i) == d.PopupSel();
+					Draw::Target(c, L, kOptTarget + int(i), px + 4, oy - 2, 142, 22);
 					if (sel) Draw::Chamfer(c, L, px + 4, oy - 2, 142, 20, 4, kMain, kWhite, 0.7f);
 					Draw::Text(c, L, px + 12, oy, sl.opts[i], 12, sel ? kWhite : kConst);
 					if (int(i) == sl.orig) Draw::Spaced(c, L, px + 112, oy + 4, "ORIG", 6, 0.6f, sel ? kWhite : kMicro);
@@ -574,6 +583,20 @@ namespace Hack
 			}
 		}
 
+		bool PointAt(int a_id, bool a_click, int) override
+		{
+			if (a_id >= kCardTarget) return m_ds.SetWindow((a_id - kCardTarget) / 3, (a_id - kCardTarget) % 3);
+			if (a_id >= kOptTarget) return m_ds.SetPopup(a_id - kOptTarget);
+			const int i = a_id == kRunTarget ? int(m_ds.Slots().size()) : a_id - kWordTarget;
+			if (i < 0 || i > int(m_ds.Slots().size())) return false;
+			if (m_ds.PopupOpen()) {
+				// the choice stays open under the cursor; a click on its own word closes it, on another one opens that
+				if (!a_click) return false;
+				if (i == m_ds.Cursor()) return m_ds.ClosePopup(), false;
+			}
+			return m_ds.SetCursor(i);
+		}
+
 		void Elapse(int a_ms) override { m_ds.Elapse(a_ms); }
 		bool Over() const override { return m_ds.Over(); }
 		bool Won() const override { return m_ds.Won(); }
@@ -606,14 +629,14 @@ namespace Hack
 		Prompts Keys(bool a_de, const std::string& a_backKey) const override
 		{
 			if (m_ds.Stage() == DataStream::kRewrite && m_ds.PopupOpen())
-				return { { "↑ ↓", a_de ? "Auswahl" : "Choose" }, { "Enter", a_de ? "Einsetzen" : "Insert" }, { "←", a_de ? "Abbrechen" : "Cancel" },
+				return { { "↑↓", a_de ? "Auswahl" : "Choose" }, { "Enter", a_de ? "Einsetzen" : "Insert" }, { "←", a_de ? "Abbrechen" : "Cancel" },
 					{ a_backKey, a_de ? "Trennen" : "Disconnect" } };
 			if (m_ds.Stage() >= DataStream::kMorph && m_ds.Found() == 3) {
 				const bool run = m_ds.Cursor() == int(m_ds.Slots().size());
-				return { { "← → ↑ ↓", a_de ? "Wort" : "Word" }, { "Enter", run ? (a_de ? "Probelauf" : "Test run") : (a_de ? "Ersetzen" : "Replace") },
+				return { { "↑↓←→", a_de ? "Wort" : "Word" }, { "Enter", run ? (a_de ? "Probelauf" : "Test run") : (a_de ? "Ersetzen" : "Replace") },
 					{ a_backKey, a_de ? "Trennen" : "Disconnect" } };
 			}
-			return { { "← → ↑ ↓", a_de ? "Fenster" : "Window" }, { "Enter", a_de ? "Abgreifen" : "Grab" }, { a_backKey, a_de ? "Trennen" : "Disconnect" } };
+			return { { "↑↓←→", a_de ? "Fenster" : "Window" }, { "Enter", a_de ? "Abgreifen" : "Grab" }, { a_backKey, a_de ? "Trennen" : "Disconnect" } };
 		}
 
 		std::vector<int> WinningKeys() const override { return m_ds.WinKeys(); }

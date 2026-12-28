@@ -36,6 +36,8 @@ namespace Hack
 		bool  de = true;
 	};
 
+	inline constexpr int kMiniTarget = 10000;  // the first id of the games' own mouse targets
+
 	class MiniGame
 	{
 	public:
@@ -54,6 +56,9 @@ namespace Hack
 		virtual void Start(int a_level, bool a_timeLimit, uint64_t a_seed) = 0;
 		// a key while the game is on screen (Back is the app's); a_nowMs: the app's clock, for effects
 		virtual bool Key(int a_key, int a_nowMs) = 0;
+		// the mouse is over something the picture named (its id, from kMiniTarget on): true when that is chosen now. A click
+		// goes on with Enter then
+		virtual bool PointAt(int, bool /* a_click */, int /* a_nowMs */) { return false; }
 		virtual void Elapse(int a_ms) = 0;
 		virtual bool Over() const = 0;
 		virtual bool Won() const = 0;

@@ -1090,6 +1090,149 @@ namespace
 	}
 }
 
+namespace
+{
+	// the mouse: the cursor over a target of the picture, and a click there
+	bool Mouse(App& app, int a_id, bool a_click)
+	{
+		Event ev;
+		if (!app.Targets().Middle(a_id, ev.x, ev.y)) return false;
+		ev.type = kPointer;
+		app.OnEvent(ev);
+		if (!a_click) return true;
+		ev.type = kKeyEvent, ev.key = kEnter, ev.mouse = ev.click = true;
+		app.OnEvent(ev);
+		return true;
+	}
+
+	void TestMouse()
+	{
+		using PM = PhoneMouse::Targets;
+		struct MouseHost : FakeHost
+		{
+			int  backs = 0;
+			void PressBack() override { ++backs; }
+		} host;
+		FakeGame game;
+		App      app(host, game);
+		app.Start();
+		Event on;
+		on.type = kMouse, on.value = 1;
+		app.OnEvent(on);
+		app.OnEvent(Event{ kOpen, "", 0, 0, "" });
+		Tick(app, host, 1500);
+		// nothing found: the cog, the options and their values
+		CHECK(app.CurrentView() == App::View::kNoTarget && Mouse(app, kTargetButton + 2, true) && app.CurrentView() == App::View::kSettings);
+		CHECK(Mouse(app, kTargetValue + 20 + 3, false) && app.Options().scanStyle == 1);
+		CHECK(Mouse(app, kTargetValue + 20 + 3, true) && app.Options().scanStyle == 3);
+		CHECK(Mouse(app, kTargetValue, true) && !app.Options().effects && Mouse(app, kTargetOption, false));
+		Save(host.screen, "70_mouse_options");
+		CHECK(Mouse(app, kTargetValue + 1, true) && app.Options().effects);
+		CHECK(Mouse(app, PM::kRight, true) && !app.Options().effects && Mouse(app, PM::kLeft, true) && app.Options().effects);
+		CHECK(Mouse(app, PM::kBack, true) && host.backs == 1);
+		Key(app, kBack);
+		// the target's buttons; a click beside them does nothing
+		const auto open = [&](Kind a_kind, int a_level, int a_button) {
+			game.target = { true, 0x00077A00u + unsigned(a_kind) + unsigned(a_button) * 16, "Ziel", a_kind, a_level, 2.0f };
+			if (app.CurrentView() == App::View::kResult) Key(app, kEnter);  // back to the scan
+			if (app.CurrentView() == App::View::kSettings) Key(app, kBack);
+			Tick(app, host, 500);
+			Tick(app, host, 2500);
+			if (app.CurrentView() != App::View::kTarget) return false;
+			Event ev;
+			ev.type = kKeyEvent, ev.key = kEnter, ev.click = true, ev.x = 5, ev.y = 5;
+			app.OnEvent(ev);
+			if (app.CurrentView() != App::View::kTarget || !Mouse(app, kTargetButton + a_button, false)) return false;
+			if (a_kind == Kind::kDoor) Save(host.screen, "71_mouse_target");
+			if (app.CurrentView() != App::View::kTarget || !Mouse(app, kTargetButton + a_button, true)) return false;
+			if (app.CurrentView() != App::View::kPlay) return false;
+			// while the screen builds, clicks wait
+			Tick(app, host, 100);
+			Mouse(app, kMiniTarget, true);
+			for (int i = 0; i < 40; ++i) Tick(app, host, 100);
+			return app.CurrentView() == App::View::kPlay;
+		};
+		const auto finish = [&]() {
+			Settle(app, host);
+			CHECK(app.CurrentView() == App::View::kResult && app.Unlocked());
+			CHECK(Mouse(app, PM::kEnter, true) && app.CurrentView() != App::View::kResult);
+		};
+		// a game played with the mouse alone: the keys that win say which cells to click
+		const auto play = [&](int a_cols, int a_rows, int a_start) {
+			const auto keys = app.Mini()->WinningKeys();
+			int        r = a_start / a_cols, c = a_start % a_cols;
+			for (int k : keys) {
+				if (k == kDown) r = (r + 1) % a_rows;
+				else if (k == kRight) c = (c + 1) % a_cols;
+				else if (k == kEnter) CHECK(Mouse(app, kMiniTarget + r * a_cols + c, true));
+			}
+		};
+		// the conduit grid: every tile is one click
+		CHECK(open(Kind::kDoor, kNovice, 0) && app.Mini()->Id() == "pipes");
+		CHECK(Mouse(app, kMiniTarget, false));
+		Save(host.screen, "72_mouse_pipes");
+		const auto pc = PipesFor(kNovice, true);
+		play(pc.cols, pc.rows, 0);
+		finish();
+		// the code grid: only the active line can be chosen
+		CHECK(open(Kind::kContainer, kNovice, 0) && app.Mini()->Id() == "codegrid");
+		const int size = CodeGridFor(kNovice, true).size;
+		float     x = 0, y = 0;
+		CHECK(app.Targets().Middle(kMiniTarget + size - 1, x, y) && !app.Targets().Middle(kMiniTarget + size, x, y));
+		CHECK(Mouse(app, kMiniTarget + 1, true) && app.Mini()->Buffer().size() == 1);
+		CHECK(!Mouse(app, kMiniTarget + 1, true) && !Mouse(app, kMiniTarget, true) && app.Mini()->Buffer().size() == 1);
+		CHECK(Mouse(app, kMiniTarget + size + 1, true) && app.Mini()->Buffer().size() == 2);
+		Save(host.screen, "73_mouse_codegrid");
+		// the prompt of Back: the right button; the link is cut with the keys here
+		CHECK(Mouse(app, PM::kBack, true) && host.backs == 2);
+		Key(app, kBack);
+		app.OnEvent(Event{ kDialog, "disconnect", 0, 0, "" });
+		CHECK(app.CurrentView() == App::View::kResult);
+		// the memory dump: a word by any of its letters
+		CHECK(open(Kind::kTerminal, kNovice, 0) && app.Mini()->Id() == "memdump");
+		{
+			const auto keys = app.Mini()->WinningKeys();
+			for (int id = kMiniTarget; id < kMiniTarget + MemDump::kLines * MemDump::kWidth; ++id) CHECK(Mouse(app, id, false));
+			CHECK(app.Mini()->Buffer().empty());
+			Save(host.screen, "74_mouse_dump");
+			(void)keys;
+		}
+		Key(app, kBack);
+		app.OnEvent(Event{ kDialog, "disconnect", 0, 0, "" });
+		// the data stream: the cards, the words, the choice and the run
+		CHECK(open(Kind::kContainer, kNovice, 1) && app.Mini()->Id() == "datastream");
+		const int cards = kMiniTarget + 1000;
+		int       taken = 0;
+		for (int i = 0; i < 40 && app.Mini()->WinningKeys().size() > 0 && taken < 3; ++i) {
+			// the first grab the winning keys lead to: walk there with the keys, then take what the mouse finds there
+			const auto keys = app.Mini()->WinningKeys();
+			const auto was = app.Mini()->Goals(true)[0].matched;
+			for (int k : keys) {
+				Key(app, k);
+				if (k == kEnter) break;
+			}
+			if (app.Mini()->Goals(true)[0].matched > was) ++taken;
+			Tick(app, host, 100);
+			if (taken == 1 && i == 0) {
+				int seen = 0;
+				for (int id = cards; id < cards + 3000; ++id) seen += Mouse(app, id, false);
+				CHECK(seen >= 6 && seen <= 12);
+				Save(host.screen, "75_mouse_stream");
+			}
+		}
+		CHECK(taken == 3);
+		for (int i = 0; i < 30; ++i) Tick(app, host, 100);
+		const int word = kMiniTarget, run = kMiniTarget + 100, opt = kMiniTarget + 200;
+		CHECK(Mouse(app, word + 1, true) && app.Targets().Middle(opt + 1, x, y));   // opens the choice
+		CHECK(!Mouse(app, opt + 9, false) && Mouse(app, opt + 1, false));
+		Save(host.screen, "76_mouse_choice");
+		CHECK(Mouse(app, PM::kLeft, true) && !app.Targets().Middle(opt, x, y));     // cancel
+		CHECK(Mouse(app, word + 1, true) && Mouse(app, opt, true) && !app.Targets().Middle(opt, x, y));
+		CHECK(Mouse(app, run, false) && Mouse(app, run, true));
+		Save(host.screen, "77_mouse_run");
+	}
+}
+
 int main(int argc, char** argv)
 {
 	if (argc < 2) {
@@ -1109,6 +1252,7 @@ int main(int argc, char** argv)
 	TestOptions();
 	TestStream();
 	TestStreamApp();
+	TestMouse();
 	std::printf("%d of %d checks failed\n", g_failed, g_checks);
 	return g_failed ? 1 : 0;
 }
